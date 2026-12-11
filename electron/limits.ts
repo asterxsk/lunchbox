@@ -6,6 +6,7 @@ import type { PlanLimits, PlanWindow, Usage } from '../shared/types'
 import type { Store } from './store'
 import { env, launch, which } from './system'
 import { snapshots, tallied, update, used as usedSince, type Tally } from './tally'
+import { readAntigravityQuota, readOpenCodeQuota, resolveQuota } from './quota'
 
 // Plan limits as each provider reports them for the login its CLI already has: how much of the
 // five hour window and the week is used, and when each resets. Tokens only go to the provider
@@ -170,7 +171,7 @@ async function grok(): Promise<PlanLimits> {
 let envCache: Record<string, string | undefined> = {}
 env().then((e) => { envCache = e })
 
-const READERS: Record<string, () => Promise<PlanLimits>> = { claude, codex, gemini, grok }
+const READERS: Record<string, () => Promise<PlanLimits>> = { claude, codex, gemini, grok, antigravity: readAntigravityQuota, opencode: readOpenCodeQuota }
 
 const DAY = 86400e3
 const LENGTH: Record<string, number> = { '5h': 5 * HOUR, day: DAY, week: 7 * DAY, month: 30 * DAY }
@@ -216,12 +217,19 @@ export function keepReading(list: Reading[], r: Reading, now = Date.now()) {
 // A window for one model only (Week, Opus) has an id like week-opus. Claude's logs are tallied
 // for all models together, so such a window can neither be sized from them nor take the whole
 // agent out: it only stops the agent when that model is the one it runs.
-const modelOf = (w: PlanWindow) => /^\w+-(\w+)$/.exec(w.id)?.[1]
+const modelOf = (w: PlanWindow) => /^week-(opus|sonnet)$/.exec(w.id)?.[1]
 
 export function fullWindows(l: PlanLimits, model = '', now = Date.now()) {
   return l.windows.filter((w) => {
     const only = modelOf(w)
-    return (!only || model.toLowerCase().includes(only)) && w.used >= 0.995 && !!w.resets && w.resets > now
+    if (w.providerIds && !w.providerIds.includes(model.split('/')[0])) return false
+    // Adapted from T3's exhaustedUsageWindow: Antigravity's two model families have separate pools.
+    if (l.agent === 'antigravity') {
+      const pool = w.id.match(/^(gemini|3p)-/)?.[1]
+      const family = model.match(/^(gemini|claude|gpt)-/)?.[1]
+      if (pool && family && (pool === 'gemini') !== (family === 'gemini')) return false
+    }
+    return (!only || model.toLowerCase().includes(only)) && w.used >= 1 && (!w.resets || w.resets > now)
   })
 }
 
@@ -277,6 +285,8 @@ export class Limits {
 
   stop() {
     if (this.timer) clearInterval(this.timer)
+    for (const timer of this.soon.values()) clearTimeout(timer)
+    this.soon.clear()
     this.store.saveState()
   }
 
@@ -293,8 +303,7 @@ export class Limits {
         let l = await READERS[id]().catch(() => null)
         if (!l) return
         // A refused or failed read keeps the last good numbers for half an hour, marked with their time.
-        const prev = this.now[id]
-        if (!l.windows.length && prev?.windows.length && Date.now() - prev.at < 30 * 60e3) l = { ...prev, stale: true }
+        l = resolveQuota(this.now[id], l)
         // Sizing a window writes a file; a full disk must not cost every agent its reading.
         await this.measure(id, l).catch(() => {})
         this.now[id] = l
@@ -351,10 +360,11 @@ export class Limits {
   // A full window takes the agent out of rotation until it resets, the same way a hit limit does.
   // Returns whether that changed.
   private gate(id: string, l: PlanLimits) {
+    if (l.stale || l.error) return false
     const full = fullWindows(l, this.store.settings.models[id])
     const spent = this.store.spent[id]
     if (full.length || l.reached) {
-      const until = Math.max(...full.map((w) => w.resets!), Date.now() + HOUR)
+      const until = full.length && full.every((w) => w.resets) ? Math.max(...full.map((w) => w.resets!)) : Date.now() + HOUR
       this.store.spent[id] = { until, reason: 'plan limit reached' }
       return spent?.until !== until || spent.reason !== 'plan limit reached'
     }

@@ -4,13 +4,13 @@ import { sentence } from '../../shared/steps'
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import type { Access, Act, AgentInfo, Block, DecideAction, Event, Flow, Hit, Live, LiveRun, LiveTurn, Pack, RoomMeta, RoomSummary, Skill, Usage, Waiting } from '../../shared/types'
+import type { Access, Act, AgentInfo, Block, DecideAction, Event, Flow, Hit, Live, LiveRun, LiveTurn, Pack, RoomMeta, RoomTask, RoomSummary, Skill, Usage, Waiting } from '../../shared/types'
 import { asks, plan } from '../../shared/plan'
 import { classify } from '../../shared/route'
 import { clean, tidy } from '../../shared/clean'
 import { DESIGN_SOURCES, DIRECTION, directionGist, spark, studioChecks } from '../../shared/studio'
 import { describe as schedule } from '../../shared/flow'
-import { detect, run, type Result } from '../agents'
+import { def, detect, run, type Result } from '../agents'
 import { plain } from '../agents/parse'
 import type { Guard, Hands, Tool, Watch } from '../hands'
 import { rates } from '../../shared/prices'
@@ -39,13 +39,7 @@ type Hooks = {
 }
 
 // cut carries what an agent wrote before a usage limit stopped it, for whoever takes the task over.
-type Task = (
-  | { kind: 'reply' }
-  | { kind: 'answer'; from: string; ask: string; via?: 'tool'; quiet?: boolean; label?: string; size?: string }
-  | { kind: 'continue'; skipped?: { to: string; ask: string }[] }
-  | { kind: 'retry'; tools: string[] }
-  | { kind: 'job'; from: string; job: string; context?: string }
-) & { cut?: { who: string; text: string } }
+type Task = RoomTask
 
 // tried holds who already failed on this message, so a failure everyone shares is not handed round in circles.
 // main is who follows the conversation for this message: the room's main agent, or its stand-in.
@@ -122,6 +116,7 @@ export class Engine {
   // A folder of stand-ins for the agents' commands, first on the PATH of every agent a room starts.
   private front = ''
   private shimmed = ''
+  private resumeTimer?: NodeJS.Timeout
 
   constructor(private store: Store, private hooks: Hooks, private hands?: Hands, private snaps?: Snapshots) {}
 
@@ -130,6 +125,7 @@ export class Engine {
     const bins = [...binsOf(this.agents).keys()]
     if (bins.join() !== this.shimmed) { this.shimmed = bins.join(); this.front = shims(join(this.store.dir, 'shims'), bins) }
     this.hooks.emit('agents', this.agents)
+    this.scheduleResume()
     return this.agents
   }
 
@@ -376,6 +372,7 @@ export class Engine {
   }
 
   mark(room: string, patch: { pinned?: boolean; archived?: boolean }) {
+    if (patch.archived) this.cancelResume(room)
     this.store.update(room, (m) => {
       if (patch.pinned !== undefined) m.pinned = patch.pinned || undefined
       // An archived room leaves the list; pinning it again would only hide it twice.
@@ -449,7 +446,8 @@ export class Engine {
 
   // Quitting the app stops every agent and command, so nothing keeps editing files afterwards.
   stopAll() {
-    for (const room of this.lives.keys()) this.stop(room)
+    for (const room of this.lives.keys()) this.stop(room, undefined, true)
+    clearTimeout(this.resumeTimer)
     for (const w of this.warmth.values()) clearTimeout(w.timer)
     this.warmth.clear()
   }
@@ -533,7 +531,8 @@ export class Engine {
 
   // Stopping is instant from the user's side: what each agent wrote so far lands in the room now
   // and the live turns clear, while the processes are killed and exit in their own time.
-  stop(room: string, why?: string) {
+  stop(room: string, why?: string, preserveResume = false) {
+    if (!preserveResume) this.cancelResume(room)
     this.gens.set(room, (this.gens.get(room) ?? 0) + 1)
     for (const p of this.procs.get(room) ?? []) p.stop()
     this.procs.get(room)?.clear()
@@ -579,6 +578,7 @@ export class Engine {
     const { arena = false, files, from } = typeof opts === 'boolean' ? { arena: opts } : opts
     const meta = this.store.room(room)
     if (!meta || (!text.trim() && !files?.length)) return
+    this.cancelResume(room)
     if (text.startsWith('!')) {
       const command = text.slice(1).trim()
       if (command) this.enqueue(room, () => this.shell(room, 'you', command, access))
@@ -618,6 +618,7 @@ export class Engine {
   }
 
   private async answer(room: string, said: Event, o: { access: Access; arena: boolean; mentioned: string[]; main: string; lead: string; gen: number }) {
+    this.cancelResume(room)
     const { access, arena, mentioned, main, lead, gen } = o
     const meta = this.store.room(room)
     if (!meta) return
@@ -872,11 +873,7 @@ export class Engine {
     if (!meta || (this.gens.get(room) ?? 0) !== ctx.gen) return null
     const blocked = this.why(who)
     if (blocked) {
-      const next = ctx.arena ? null : this.fallback(meta, who, task.kind === 'answer' || task.kind === 'job' ? task.from : undefined, ctx.tried)
-      if (next && ctx.main === who) ctx.main = next
-      this.add(room, { kind: 'wall', from: who, to: next ?? '', arena: ctx.arena, reason: blocked, until: this.store.spent[who]?.until, ...within(ctx) })
-      if (!next || ++ctx.hops.n > this.maxHops()) return null
-      return this.turn(room, next, task, access, ctx)
+      return this.handOn(room, meta, who, task, access, ctx, blocked, this.store.spent[who]?.until)
     }
     const me = this.agent(who)!
     const crew = meta.crew.map((id) => this.agent(id)).filter((a): a is AgentInfo => !!a)
@@ -885,8 +882,8 @@ export class Engine {
     if (meta.studio && !meta.sparks) this.store.update(room, (m) => Object.assign(m, this.inspire(room)))
     const pack = this.hooks.packs().find((p) => p.id === meta.pack)
     const session = meta.sessions[who]
-    // Only the CLIs Lunchbox knows how to resume get a delta; a connector always gets the whole room.
-    const resumed = !!session && ['claude', 'codex', 'grok', 'antigravity'].includes(who)
+    // Native sessions, including ACP agents that advertise resume, receive only the delta.
+    const resumed = !!session && (['claude', 'codex', 'grok', 'antigravity'].includes(who) || !!def(who)?.acp)
     const events = this.store.events(room)
     // The log is live and grows while the agent works; only what it was sent counts as heard.
     const upto = events.length
@@ -991,13 +988,15 @@ export class Engine {
     // Granted last, with nothing between it and the turn that could fail and leave it open.
     const grant = this.hands && (tools.length || watch || guard || (inbox && who === 'claude')) ? this.hands.grant(tools, watch, inbox, guard) : null
     const running = run(who, {
+      permission: async (title) => (await this.permit(room, who, title, { kind: 'write', decision: 'ask', reason: 'the agent asks to use a tool' }, false, { text: title, always: 'This request only' })) !== 'deny',
       prompt: http ? p.tail : p.text, history: http ? p.history : undefined, cacheKey: `${room}:${who}`, system, fresh: !resumed || meta.protos?.[who] !== sent, cwd: meta.workspace, access,
       model: ctx.models?.[who] || this.store.settings.models[who] || me.model, session: resumed ? session : undefined, meter: resumed && meta.meters?.[who]?.session === session ? meta.meters[who] : undefined, allow: ctx.allow, hands: grant?.url || undefined, bench,
       hook: grant?.hook || undefined, outputs: shorten ? outputs(room) : undefined, effort: this.store.settings.effort?.[who], lean: saving.lean, short,
       inbox: grant?.hook || http ? inbox : undefined, unload: this.store.settings.unload, ownBrowser: held.includes('browser_open'), limits: this.store.settings.limits,
       env: me.via === 'cli' ? refusals(me, this.agents, meta.crew, held, nested) : undefined, front: this.front || undefined,
     }, this.store.keys(), (u) => {
-      if (u.delta) lt.text += u.delta
+      if (u.text !== undefined) lt.text = u.text
+      else if (u.delta) lt.text += u.delta
       if (u.acts) {
         lt.acts.push(...u.acts)
         lt.now = undefined
@@ -1221,8 +1220,68 @@ export class Engine {
     if (next && ctx.main === who) ctx.main = next
     this.add(room, { kind: 'wall', from: who, to: next ?? '', arena: ctx.arena, until, reason, ...within(ctx) })
     if (next && ++ctx.hops.n <= this.maxHops()) return this.turn(room, next, task, access, ctx)
+    if (!next && !ctx.arena && !ctx.host && !ctx.depth && (this.gens.get(room) ?? 0) === ctx.gen) {
+      // An auth failure after a quota failure must not lose the interrupted task.
+      const limited = [...ctx.tried].map((id) => ({ who: id, until: this.store.spent[id]?.until })).filter((r): r is { who: string; until: number } => !!r.until && r.until > Date.now()).sort((a, b) => a.until - b.until)[0]
+      if (limited) this.pauseForQuota(room, limited.who, task, access, limited.until)
+    }
     if (next) this.add(room, { kind: 'decide', text: `The crew handed this on ${this.maxHops()} times in one go, the limit set in Settings, so Lunchbox paused it here.`, options: [{ label: 'Keep going', action: { type: 'ask', who: next, text: `@${next} carry on from where the crew left off.` } }, { label: 'Leave it', action: { type: 'accept' } }] })
     return null
+  }
+
+  private cancelResume(room: string) {
+    if (!this.store.room(room)?.resume) return
+    this.store.update(room, (m) => { delete m.resume })
+    this.hooks.emit('room:meta', this.store.room(room))
+    this.scheduleResume()
+  }
+
+  private pauseForQuota(room: string, who: string, task: Task, access: Access, until: number) {
+    if (this.store.settings.autoResume === false) return
+    const event = this.store.events(room).findLast((e) => e.kind === 'you')?.id
+    if (!event || !Number.isFinite(until)) return
+    this.store.update(room, (m) => { m.resume = { who, task, access, at: Math.max(Date.now() + 1000, until), event } })
+    this.add(room, { kind: 'note', text: 'Waiting for usage to reset. Lunchbox will resume this task automatically. Stop or send a new message to cancel.' })
+    this.hooks.emit('room:meta', this.store.room(room))
+    this.scheduleResume()
+  }
+
+  private scheduleResume() {
+    clearTimeout(this.resumeTimer)
+    if (this.store.settings.autoResume === false) return
+    const due = this.store.list().filter((m) => m.resume && !m.archived).map((m) => m.resume!.at)
+    if (!due.length) return
+    // Short checks also handle system sleep and changed quota readings without oversized timers.
+    this.resumeTimer = setTimeout(() => this.resumeDue(), Math.max(1000, Math.min(60_000, Math.min(...due) - Date.now())))
+    this.resumeTimer.unref()
+  }
+
+  autoResumeChanged() {
+    if (this.store.settings.autoResume === false) {
+      for (const m of this.store.list()) if (m.resume) this.cancelResume(m.id)
+    }
+    this.scheduleResume()
+  }
+
+  resumeDue(now = Date.now()) {
+    if (this.store.settings.autoResume === false) return
+    for (const meta of this.store.list()) {
+      const r = meta.resume
+      if (!r || r.at > now || meta.archived || (this.pending.get(meta.id) ?? 0) > 0) continue
+      if (this.store.events(meta.id).findLast((e) => e.kind === 'you')?.id !== r.event) { this.cancelResume(meta.id); continue }
+      const spent = this.store.spent[r.who]
+      if (spent && spent.until > now) { this.store.update(meta.id, (m) => { m.resume!.at = spent.until }); continue }
+      // Missing, disabled or over-budget agents need a person, not a retry loop.
+      if (this.why(r.who)) continue
+      this.cancelResume(meta.id)
+      this.enqueue(meta.id, async (gen) => {
+        if (this.live(meta.id).queued.length || this.store.events(meta.id).findLast((e) => e.kind === 'you')?.id !== r.event) return
+        this.add(meta.id, { kind: 'note', text: `${this.name(r.who)} is back. Resuming the interrupted task.` })
+        await this.conversation(meta.id, r.who, r.task, r.access, { gen, hops: { n: 0 }, main: r.who })
+        this.settle(meta.id)
+      })
+    }
+    this.scheduleResume()
   }
 
   // The room's folder for an agent that talks over HTTP, held to the room's mode: a command the

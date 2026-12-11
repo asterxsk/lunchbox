@@ -11,6 +11,12 @@ type Preset = Partial<Connector> & { label: string; keyUrl?: string; free?: bool
 
 // Starting points only: every field stays editable, and anything not listed works the same way.
 const PRESETS: Record<Kind, Preset[]> = {
+  acp: [
+    { label: 'OpenCode', name: 'OpenCode ACP', command: 'opencode', args: 'acp' },
+    { label: 'Gemini CLI', name: 'Gemini ACP', command: 'gemini', args: '--experimental-acp' },
+    { label: 'Claude ACP adapter', name: 'Claude ACP', command: 'claude-agent-acp', args: '' },
+    { label: 'Any ACP agent', name: '', command: '', args: '' },
+  ],
   openai: [
     { label: 'OpenRouter free models', name: 'OpenRouter Free', base: 'https://openrouter.ai/api/v1', model: 'openrouter/free', keyUrl: 'https://openrouter.ai/settings/keys', free: true },
     { label: 'Google AI Studio', name: 'Gemini Free', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-flash-latest', keyUrl: 'https://aistudio.google.com/apikey', free: true },
@@ -43,28 +49,25 @@ const PRESETS: Record<Kind, Preset[]> = {
 }
 
 // OpenCode runs its free models without a key, so it is one click away instead of behind the form.
-export const OPENCODE: Connector = { id: 'my-opencode', name: 'OpenCode', kind: 'cli', command: 'opencode', args: 'run {prompt}', output: 'text' }
 export const OPENCODE_INSTALL = 'npm install -g opencode-ai'
-export const hasOpenCode = (list: Connector[]) => list.some((c) => c.kind === 'cli' && /^opencode(\.cmd|\.exe)?$/i.test((c.command ?? '').trim()))
+export const hasOpenCode = (list: Connector[]) => list.some((c) => (c.kind === 'cli' || c.kind === 'acp') && /^opencode(\.cmd|\.exe)?$/i.test((c.command ?? '').trim()))
 // Reads the connectors at the moment it runs, so a click on a menu drawn earlier cannot drop one
 // added since, and a second click while the first is saving waits for it instead of saving again.
 let adding: Promise<string> | null = null
 export function addOpenCode(): Promise<string> {
   adding ??= (async () => {
     const list = now().settings.connectors ?? []
-    const have = list.find((c) => hasOpenCode([c]))
+    const have = list.find((c) => (c.kind === 'cli' || c.kind === 'acp') && /^opencode(\.cmd|\.exe)?$/i.test((c.command ?? '').trim()))
     if (have) return have.id
-    const taken = new Set(list.map((c) => c.id))
-    let id = OPENCODE.id
-    for (let n = 2; taken.has(id); n++) id = `${OPENCODE.id}-${n}`
-    await reload.settings({ connectors: [...list, { ...OPENCODE, id }] })
-    return id
+    await reload.agents()
+    return 'opencode'
   })().finally(() => { adding = null })
   return adding
 }
 export const openCodeFound = () => desk.call('connector:installed', ['opencode']).then((r: Record<string, boolean>) => !!r.opencode).catch(() => false)
 
 const KINDS: { id: Kind; name: string; line: string }[] = [
+  { id: 'acp', name: 'ACP agent', line: 'Any installed ACP agent, with its own models and sign-in.' },
   { id: 'openai', name: 'API, OpenAI format', line: 'Most providers and local servers speak this.' },
   { id: 'anthropic', name: 'API, Anthropic format', line: 'Gateways and proxies in front of Claude.' },
   { id: 'cli', name: 'Command line agent', line: 'Any tool you run in a terminal with a prompt.' },
@@ -98,7 +101,7 @@ export function ConnectorSheet({ edit, close, say }: { edit?: Connector; close: 
   }, [])
 
   const saving = useRef(false)
-  const ready = c.name.trim() && (c.kind === 'cli' ? (c.command ?? '').trim() : /^https?:\/\/.+/.test(c.base ?? ''))
+  const ready = c.name.trim() && (c.kind === 'cli' || c.kind === 'acp' ? (c.command ?? '').trim() : /^https?:\/\/.+/.test(c.base ?? ''))
   const test = async () => { setBusy(true); setCheck(await desk.call('connector:test', c, key, hdrs).catch((e: unknown) => ({ ok: false, note: reason(e) }))); setBusy(false) }
   const save = async () => {
     const taken = new Set((settings.connectors ?? []).map((x) => x.id))
@@ -130,7 +133,7 @@ export function ConnectorSheet({ edit, close, say }: { edit?: Connector; close: 
         {!edit && (
           <div className="kinds">
             {KINDS.map((k) => (
-              <button key={k.id} className={c.kind === k.id ? 'on' : ''} onClick={() => put({ kind: k.id })}>
+              <button key={k.id} className={c.kind === k.id ? 'on' : ''} onClick={() => put({ kind: k.id, args: k.id === 'acp' ? '' : '{prompt}' })}>
                 <b>{k.name}</b><span>{k.line}</span>
               </button>
             ))}
@@ -146,19 +149,24 @@ export function ConnectorSheet({ edit, close, say }: { edit?: Connector; close: 
         </div>
 
         <label className="field"><span>Name</span><input value={c.name} placeholder="What the crew calls it" onChange={(e) => put({ name: e.target.value })} /></label>
-        {c.kind === 'cli' ? (
+        {c.kind === 'cli' || c.kind === 'acp' ? (
           <>
             <label className="field"><span>Command</span><input value={c.command} placeholder="aider, or /path/to/tool" onChange={(e) => put({ command: e.target.value })} /></label>
             <label className="field">
               <span>Arguments</span>
-              <input value={c.args} placeholder="--message {prompt}" onChange={(e) => put({ args: e.target.value })} />
-              <small>{'{prompt}'} is the request, {'{file}'} a file holding it, {'{model}'} and {'{cwd}'} as named. Leave them out to send the request on standard input.</small>
+              <input value={c.args} placeholder={c.kind === 'acp' ? 'acp, --acp, or the arguments your agent needs' : '--message {prompt}'} onChange={(e) => put({ args: e.target.value })} />
+              <small>{c.kind === 'acp' ? 'Start the agent in ACP mode. Lunchbox sends prompts through the protocol. Sign in with the agent in your terminal first.' : <>{'{prompt}'} is the request, {'{file}'} a file holding it, {'{model}'} and {'{cwd}'} as named. Leave them out to send the request on standard input.</>}</small>
             </label>
+            {c.kind === 'acp' ? <>
+              <label className="field"><span>Protocol</span><select value={c.protocol ?? 'auto'} onChange={(e) => put({ protocol: e.target.value as Connector['protocol'] })}><option value="auto">Automatic, prefer v2</option><option value="v1">ACP v1</option><option value="v2">ACP v2 preview</option></select></label>
+              <p className="hint">Test connects to the agent and reads its models without sending a prompt. Tool permissions use the room's access mode.</p>
+            </> : <>
             <div className="seg">
               <button className={c.output !== 'stream-json' ? 'on' : ''} onClick={() => put({ output: 'text' })}>Plain text out</button>
               <button className={c.output === 'stream-json' ? 'on' : ''} onClick={() => put({ output: 'stream-json' })}>Claude style JSON out</button>
             </div>
             <p className="hint">A command line connector runs with your permissions. The access mode in the composer cannot limit it, so pick tools you trust.</p>
+            </>}
           </>
         ) : (
           <>

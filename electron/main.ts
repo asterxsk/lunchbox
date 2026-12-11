@@ -432,6 +432,7 @@ function wire() {
   h('settings', () => store.settings)
   h('settings:set', async (patch: Partial<Settings>) => {
     store.saveSettings(patch)
+    if (patch.autoResume !== undefined) engine.autoResumeChanged()
     // Turning the count back on sends today's count straight away.
     if (patch.count === true) void count?.send()
     if (patch.connectors) useConnectors(store.settings.connectors)

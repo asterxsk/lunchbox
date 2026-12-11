@@ -244,3 +244,4 @@ export function decide(access: Access, command: string, cwd: string, root: strin
 
 // "Always" remembers the command's first two words, so `npm test` covers `npm test -- --watch` but not `npm publish`.
 export const prefix = (command: string) => command.trim().split(/\s+/).slice(0, 2).join(' ')
+export { acpChangedPathsOfToolCall, acpPermissionDisposition, mergeAcpChangedPaths } from './acp/policy'

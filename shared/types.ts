@@ -142,7 +142,17 @@ export type RoomMeta = {
   flow?: string
   pinned?: boolean
   archived?: boolean
+  // An interrupted foreground task, retried once its provider's quota resets.
+  resume?: { who: string; task: RoomTask; access: Access; at: number; event: string }
 }
+
+export type RoomTask = (
+  | { kind: 'reply' }
+  | { kind: 'answer'; from: string; ask: string; via?: 'tool'; quiet?: boolean; label?: string; size?: string }
+  | { kind: 'continue'; skipped?: { to: string; ask: string }[] }
+  | { kind: 'retry'; tools: string[] }
+  | { kind: 'job'; from: string; job: string; context?: string }
+) & { cut?: { who: string; text: string } }
 
 // The folder as it was just before a message was handled, kept in a shadow git repository.
 export type Checkpoint = { ref: string; event: string; at: number; files?: number }
@@ -210,6 +220,7 @@ export type Spent = { until: number; reason: string }
 // measured estimate of how many tokens the whole window holds, once it has enough samples.
 export type PlanWindow = {
   id: string; label: string; used: number; resets?: number; start?: number
+  providerIds?: string[]
   // How big the window is: requests where the provider publishes a count, otherwise fresh tokens
   // measured from this computer's own logs.
   total?: number; unit?: 'tokens' | 'requests'
@@ -248,6 +259,7 @@ export type Skill = {
 export type Limits = { toolCalls?: number; handoffs?: number; failures?: number; minutes?: number }
 
 export type Settings = {
+  autoResume?: boolean
   limits?: Limits
   // Local models are freed from memory as soon as they answer.
   unload?: boolean
@@ -288,11 +300,12 @@ export type Settings = {
 export type Connector = {
   id: string
   name: string
-  kind: 'openai' | 'anthropic' | 'cli'
+  kind: 'openai' | 'anthropic' | 'cli' | 'acp'
   base?: string
   model?: string
   command?: string
   args?: string
+  protocol?: 'auto' | 'v1' | 'v2'
   output?: 'text' | 'stream-json'
   good?: string
 }

@@ -28,7 +28,7 @@ export type Turn = {
 // agents carries subagents as they change; each replaces the one with the same id. working is the
 // step in progress, '' once there is none; a step starting with ~ is a phrase rather than a tool.
 // tokens counts what the agent has written so far this turn, thinking included, as it streams.
-export type Update = { delta?: string; acts?: Act[]; working?: string; agents?: Extract<Act, { t: 'agent' }>[]; tokens?: number }
+export type Update = { delta?: string; text?: string; acts?: Act[]; working?: string; agents?: Extract<Act, { t: 'agent' }>[]; tokens?: number }
 
 // Claude Code reports cache reads and writes per model, so the saving is priced per model at API
 // rates. A subscription pays nothing per token; this is what the same work would have cost.
@@ -464,6 +464,8 @@ export function limitOf(text: string): { until: number } | null {
   if (!/usage limit|rate.?limit|limit reached|hit your limit|quota|too many requests|\b429\b|credit balance|out of credits|resets? (at|in)/i.test(text)) return null
   const epoch = text.match(/\|(\d{10})\b/)
   if (epoch) return { until: Number(epoch[1]) * 1000 }
+  const iso = text.match(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\b/i)?.[0]
+  if (iso && Date.parse(iso) > Date.now()) return { until: Date.parse(iso) }
   // The unit must end where it ends: "in 349ms" is not 349 minutes, and "in 20s" is not an hour.
   const wait = text.match(/(?:in|after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)(?![a-z])/i)
   if (wait) {

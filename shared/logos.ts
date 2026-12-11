@@ -11,6 +11,7 @@ const LOGOS: [RegExp, string][] = [
   [/^cursor-agent\b|^cursor\b/, 'cursor'], [/^qwen\b/, 'qwen'], [/^amp\b/, 'amp'], [/^claude\b/, 'claude'], [/^codex\b/, 'codex'], [/^gemini\b|^agy\b/, 'gemini'], [/^grok\b/, 'grok'],
 ]
 export function logoOf(c: Partial<Pick<Connector, 'kind' | 'base' | 'command'>>) {
-  const where = c.kind === 'cli' ? (c.command ?? '').trim().replace(/^.*[\\/]/, '').toLowerCase() : (c.base ?? '').toLowerCase()
-  return LOGOS.find(([re]) => re.test(where))?.[1] ?? (c.kind === 'cli' ? 'terminal' : c.kind === 'anthropic' ? 'claude' : 'server')
+  const command = c.kind === 'cli' || c.kind === 'acp'
+  const where = command ? (c.command ?? '').trim().replace(/^.*[\\/]/, '').toLowerCase() : (c.base ?? '').toLowerCase()
+  return LOGOS.find(([re]) => re.test(where))?.[1] ?? (command ? 'terminal' : c.kind === 'anthropic' ? 'claude' : 'server')
 }

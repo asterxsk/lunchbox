@@ -10,8 +10,10 @@ import type { Bench } from './bench'
 import { logoOf } from '../../shared/logos'
 import { localSetup } from '../local'
 import { HOOK_TIMEOUT } from '../hands'
+import { acpModels, runAcp } from '../acp/client'
 
 export type Input = {
+  permission?: (title: string) => Promise<boolean>
   prompt: string
   system: string
   // For HTTP agents: the conversation as cacheable blocks, with prompt then holding only the rest.
@@ -80,7 +82,7 @@ type Spec = {
   parser: { turn: Turn; line: (o: any) => Update | null; raw?: (s: string) => Update | null }
 }
 
-type Def = Omit<AgentInfo, 'found' | 'ready' | 'version' | 'note' | 'models' | 'model'> & { spawn?: (i: Input, file: string) => Spec; key?: string; provider?: string }
+type Def = Omit<AgentInfo, 'found' | 'ready' | 'version' | 'note' | 'models' | 'model'> & { spawn?: (i: Input, file: string) => Spec; key?: string; provider?: string; acp?: Connector }
 
 // The provider an HTTP agent talks to: its own local server, or the key it is billed to.
 export const providerOf = (d: Def) => d.provider ?? d.key!
@@ -152,6 +154,11 @@ function geminiHands(i: Input, file: string): Pick<Spec, 'env' | 'extra'> {
 }
 
 export const CATALOG: Def[] = [
+  {
+    id: 'opencode', name: 'OpenCode', short: 'OpenCode', maker: 'OpenCode', via: 'cli', bin: 'opencode', tools: true, mark: 'opencode',
+    good: 'Open models and provider choice through ACP', alphabet: '.:+*#',
+    acp: { id: 'opencode', name: 'OpenCode', kind: 'acp', command: 'opencode', args: 'acp' },
+  },
   {
     id: 'claude', name: 'Claude Code', short: 'Claude', maker: 'Anthropic', via: 'cli', bin: 'claude', tools: true, mark: 'claude',
     good: 'Design, careful edits, long reasoning', alphabet: '.:-=+*#%@',
@@ -274,6 +281,10 @@ export function words(s: string) {
 
 function fromConnector(c: Connector): Def {
   const base = { id: c.id, name: c.name, short: c.name, maker: 'Your connector', tools: true, mark: logoOf(c), good: c.good || 'Added by you', alphabet: '.:+*#' }
+  if (c.kind === 'acp') {
+    const [bin = ''] = words(c.command ?? '')
+    return { ...base, via: 'cli', bin, acp: c }
+  }
   if (c.kind !== 'cli') {
     PROVIDERS[`conn:${c.id}`] = { base: (c.base ?? '').replace(/\/+$/, ''), style: c.kind, prefer: c.model ? new RegExp(`^${c.model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : /./ }
     return { ...base, via: 'api', key: `conn:${c.id}`, provider: `conn:${c.id}` }
@@ -339,7 +350,7 @@ export async function detect(keys: Record<string, string>, models: Record<string
   // only listed where it is already installed.
   return Promise.all(
     all().map(async (d): Promise<AgentInfo> => {
-      const base = { ...d, spawn: undefined, key: undefined, model: models[d.id], note: health[d.id] }
+      const base = { ...d, spawn: undefined, acp: undefined, key: undefined, model: models[d.id], note: health[d.id] }
       if (d.via === 'cli') {
         // One broken install shows as not found rather than hiding every other agent with it.
         const path = await locate(d.bin!).catch(() => '')
@@ -490,6 +501,10 @@ async function grokModels() {
 
 export async function modelsFor(id: string, keys: Record<string, string>) {
   const d = def(id)
+  if (d?.acp) {
+    if (!acpModels(id).length) await testConnector(d.acp, '')
+    return acpModels(id)
+  }
   if (d?.id === 'claude') return CLAUDE_MODELS
   if (d?.id === 'codex') return codexModels()
   if (d?.id === 'grok') return grokModels()
@@ -504,6 +519,20 @@ export async function modelsFor(id: string, keys: Record<string, string>) {
 export function run(id: string, input: Input, keys: Record<string, string>, onUpdate: (u: Update) => void): Running {
   const d = def(id)
   if (!d) return { done: Promise.resolve(failed(`Unknown agent ${id}`)), stop() {} }
+  if (d.acp) {
+    let running: Running | undefined
+    let stopped = false
+    const config = d.acp
+    const done = (async () => {
+      const path = paths.get(id) || await locate(d.bin!)
+      if (stopped) return failed('Stopped')
+      if (!path) return failed(`${d.name} is not installed on this computer`)
+      const [, ...fixed] = words(config.command ?? '')
+      running = runAcp(config, path, [...fixed, ...words(config.args ?? '')], input, onUpdate)
+      return running.done
+    })().catch((e) => failed((e as Error).message))
+    return { done, stop() { stopped = true; running?.stop() } }
+  }
   if (d.via !== 'cli') {
     const provider = providerOf(d)
     const ctl = new AbortController()
@@ -615,6 +644,13 @@ export { PROVIDERS }
 // Checks a connector before it is saved: the command is on this computer, or the API answers
 // with its list of models.
 export async function testConnector(c: Connector, key: string, extra = ''): Promise<{ ok: boolean; note: string; models?: string[] }> {
+  if (c.kind === 'acp') {
+    const [bin, ...fixed] = words(c.command ?? '')
+    const path = bin ? await locate(bin) : ''
+    if (!path) return { ok: false, note: `${bin || 'The command'} was not found on this computer` }
+    const r = await runAcp(c, path, [...fixed, ...words(c.args ?? '')], { prompt: '', system: '', cwd: homedir(), access: 'plan' }, () => {}, true).done
+    return { ok: !r.error, note: r.error || r.text, models: acpModels(c.id) }
+  }
   if (c.kind === 'cli') {
     const [bin] = words(c.command ?? '')
     const path = bin ? await locate(bin) : ''

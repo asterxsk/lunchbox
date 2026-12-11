@@ -851,3 +851,81 @@ test('room: an agent cannot quietly run another agent\'s command line', { skip: 
   assert.ok(hand.inside, 'shown inside the turn that ran it')
   store.flush()
 })
+
+test('room: quota retries survive restart, preserve access, and Stop cancels them', { skip: process.platform === 'win32', timeout: 15000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'lunchbox-resume-'))
+  const bin = join(root, 'bin')
+  require('node:fs').mkdirSync(bin)
+  symlinkSync(join(process.cwd(), 'test/fake-agent.mjs'), join(bin, 'codex'))
+  const beforePath = process.env.LUNCHBOX_PATH
+  const beforeLog = process.env.FAKE_LOG
+  process.env.LUNCHBOX_PATH = bin
+  process.env.FAKE_LOG = join(root, 'calls.jsonl')
+  const { Store } = await import('../electron/store')
+  const { Engine } = await import('../electron/room/engine')
+  const seal = { seal: (s: string) => s, open: (s: string) => s }
+  const hooks = { emit() {}, notify() {}, packs: () => [] }
+  const store = new Store(join(root, 'data'), seal)
+  const engine = new Engine(store, hooks)
+  t.after(() => { engine.stopAll(); store.flush(); process.env.LUNCHBOX_PATH = beforePath; if (beforeLog) process.env.FAKE_LOG = beforeLog; else delete process.env.FAKE_LOG })
+  await engine.refresh()
+  engine.agents = engine.agents.filter((a) => a.id === 'codex')
+  const room = engine.create({ crew: ['codex'], workspace: root })
+  engine.send(room.id, 'Continue the task after the reset', 'plan')
+  await engine.idle(room.id)
+  assert.equal(store.room(room.id)?.resume?.access, 'plan')
+  assert.equal(store.room(room.id)?.resume?.who, 'codex')
+  assert.equal(store.room(room.id)?.resume?.task.kind, 'reply')
+  engine.stopAll()
+  assert.ok(store.room(room.id)?.resume, 'quitting retains the pending task')
+  store.flush()
+  const restored = new Store(join(root, 'data'), seal)
+  const resumed = new Engine(restored, hooks)
+  t.after(() => { resumed.stopAll(); restored.flush() })
+  await resumed.refresh()
+  resumed.agents = resumed.agents.filter((a) => a.id === 'codex')
+  restored.spent.codex.until = Date.now() - 1
+  restored.update(room.id, (m) => { m.resume!.at = Date.now() - 1 })
+  resumed.resumeDue()
+  // Calling twice while the first retry is queued must not enqueue the same work again.
+  resumed.resumeDue()
+  await resumed.idle(room.id)
+  const calls = readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map((s) => JSON.parse(s))
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every((c) => c.args.some((a: string) => a.includes('read-only'))))
+  assert.ok(restored.room(room.id)?.resume, 'another limit schedules the next reset')
+  resumed.stop(room.id)
+  assert.equal(restored.room(room.id)?.resume, undefined)
+  resumed.resumeDue(Date.now() + 24 * 3600000)
+  await resumed.idle(room.id)
+  assert.equal(readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').length, 2)
+})
+
+test('room: ACP connectors use room permissions and resume their native session', { timeout: 15000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'lunchbox-room-acp-'))
+  const { Store } = await import('../electron/store')
+  const { Engine } = await import('../electron/room/engine')
+  const { useConnectors } = await import('../electron/agents')
+  const { answer } = await import('../electron/shell')
+  const store = new Store(join(root, 'data'), { seal: (s: string) => s, open: (s: string) => s })
+  const connector = { id: 'room-acp', name: 'Room ACP', kind: 'acp' as const, command: process.execPath, args: `"${join(process.cwd(), 'test/fake-acp.mjs')}" permission "${root}"` }
+  store.saveSettings({ connectors: [connector] })
+  useConnectors([connector])
+  let approvals = 0
+  const engine = new Engine(store, { packs: () => [], notify() {}, emit(channel, payload: any) {
+    if (channel === 'room:live') for (const r of payload.live.runs) if (r.state === 'asking') { approvals++; answer(r.id, 'once') }
+  } })
+  t.after(() => { engine.stopAll(); store.flush(); useConnectors() })
+  await engine.refresh()
+  engine.agents = engine.agents.filter((a) => a.id === connector.id)
+  const room = engine.create({ crew: [connector.id], workspace: root })
+  engine.send(room.id, 'Do the first change', 'ask')
+  await engine.idle(room.id)
+  engine.send(room.id, 'Now do the second change', 'ask')
+  await engine.idle(room.id)
+  assert.equal(approvals, 2)
+  assert.deepEqual(store.events(room.id).filter((e) => e.kind === 'say').map((e) => e.text), ['yes', 'yes'])
+  assert.equal(store.room(room.id)?.sessions[connector.id], 'fake-session')
+  const calls = readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map((s) => JSON.parse(s))
+  assert.equal(calls.filter((c) => c.method === 'session/resume').length, 1)
+})
