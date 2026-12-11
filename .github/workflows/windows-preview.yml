@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      SOURCE_SHA: ec11ff7cd19793b7e08f46484faee81790b13e4b
+      SOURCE_SHA: fefbce05cd6036835e7bfdecd0d395945f4e892f
     permissions:
       contents: write
     steps:
@@ -36,7 +36,7 @@ jobs:
       - name: Configure the fork's preview update feed
         shell: pwsh
         run: |
-          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version='0.1.9-acp.2';p.build.publish=[{provider:'github',owner:'asterxsk',repo:'lunchbox',releaseType:'prerelease'}];p.build.nsis.artifactName='Lunchbox-ACP-Setup-\u0024{version}.\u0024{ext}';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version='0.1.9-acp.3';p.build.publish=[{provider:'github',owner:'asterxsk',repo:'lunchbox',releaseType:'prerelease'}];p.build.nsis.artifactName='Lunchbox-ACP-Setup-\u0024{version}.\u0024{ext}';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
       - run: npm run build
       - name: Package Windows x64 installer
         run: npx electron-builder --win nsis --x64 --publish never
@@ -45,7 +45,7 @@ jobs:
       - name: Verify installer and write checksums
         shell: pwsh
         run: |
-          $installer = Get-Item release/Lunchbox-ACP-Setup-0.1.9-acp.2.exe
+          $installer = Get-Item release/Lunchbox-ACP-Setup-0.1.9-acp.3.exe
           if ($installer.Length -lt 1000000) { throw 'Installer is unexpectedly small' }
           $files = Get-ChildItem release -File | Where-Object { ($_.Name -match '\.(exe|blockmap)$' -or $_.Name -eq 'latest.yml') }
           $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } | Set-Content release/SHA256SUMS.txt -Encoding ascii
@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           $destination = Join-Path $env:RUNNER_TEMP 'LunchboxPreviewInstall'
-          $installer = Start-Process release/Lunchbox-ACP-Setup-0.1.9-acp.2.exe -ArgumentList @('/S', "/D=$destination") -Wait -PassThru
+          $installer = Start-Process release/Lunchbox-ACP-Setup-0.1.9-acp.3.exe -ArgumentList @('/S', "/D=$destination") -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "Installer exited $($installer.ExitCode)" }
           $executable = Join-Path $destination 'Lunchbox.exe'
           if (-not (Test-Path $executable)) { throw 'Installed executable is missing' }
@@ -83,11 +83,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'windows-acp-0.1.9.2'
+          $tag = 'windows-acp-0.1.9.3'
           @'
-          Windows x64 preview of the ACP provider, quota tracking, automatic limit-reset resume, completed-plan fixes, and Customize sidebar changes.
+          Windows x64 preview of the ACP providers (including Antigravity over `agy acp` without requiring a Gemini API key), aligned quota labels and bars, automatic limit-reset resume, completed-plan fixes, and the Customize hover menu under Library.
 
-          Download **Lunchbox-ACP-Setup-0.1.9-acp.2.exe**. This community fork build is unsigned; Windows may show an unknown-publisher notice. SHA256SUMS.txt contains the download checksums.
+          Download **Lunchbox-ACP-Setup-0.1.9-acp.3.exe**. This community fork build is unsigned; Windows may show an unknown-publisher notice. SHA256SUMS.txt contains the download checksums.
 
           The release job runs typecheck, the repository tests, the production build, and an installer/launch smoke check. Live provider accounts and the Electron visual tour have not been exercised. This preview uses asterxsk/lunchbox for its update feed.
 
@@ -95,13 +95,11 @@ jobs:
           '@ | Set-Content "$env:RUNNER_TEMP/release-notes.md" -Encoding utf8
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:SOURCE_SHA --draft --prerelease --title 'Lunchbox ACP Windows preview 0.1.9-acp.2' --notes-file "$env:RUNNER_TEMP/release-notes.md"
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:SOURCE_SHA --draft --prerelease --title 'Lunchbox ACP Windows preview 0.1.9-acp.3' --notes-file "$env:RUNNER_TEMP/release-notes.md"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $assets = @(Get-ChildItem release -File | Where-Object { ($_.Name -match '\.(exe|blockmap)$' -or $_.Name -eq 'latest.yml') -or $_.Name -eq 'SHA256SUMS.txt' } | ForEach-Object FullName)
           gh release upload $tag @assets --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --prerelease --notes-file "$env:RUNNER_TEMP/release-notes.md"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gh release edit windows-acp-0.1.9.1 --repo $env:GITHUB_REPOSITORY --draft=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
