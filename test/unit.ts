@@ -595,22 +595,22 @@ test('antigravity: models are listed once, with effort picked beside them', asyn
   assert.deepEqual(agyChoice(undefined, 'high'), [])
 })
 
-test('antigravity: never starts on a Google login, only on a Gemini API key', async () => {
-  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs')
+test('antigravity: runs through built-in ACP without requiring a Gemini API key', async () => {
+  const { mkdtempSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
-  const { run, agyKeyMode, AGY_NEEDS_KEY } = await import('../electron/agents/index')
-  // Windows takes the home folder from USERPROFILE, everywhere else from HOME.
+  const { def, detect } = await import('../electron/agents/index')
+  const entry = def('antigravity')
+  assert.equal(entry?.acp?.kind, 'acp')
+  assert.equal(entry?.acp?.command, 'agy')
+  assert.equal(entry?.acp?.args, 'acp')
   const home = process.env.HOME, profile = process.env.USERPROFILE
   process.env.HOME = process.env.USERPROFILE = mkdtempSync(join(tmpdir(), 'lb-agy-'))
   try {
-    assert.equal(agyKeyMode(), false)
-    const r = await run('antigravity', { prompt: 'hi', system: '', cwd: process.env.HOME, access: 'plan' }, { google: 'AIza-test' }, () => {}).done
-    if (!/not installed/.test(r.error ?? '')) assert.equal(r.error, AGY_NEEDS_KEY, 'signed in with a Google account, agy is not started')
-    mkdirSync(join(process.env.HOME, '.gemini', 'antigravity-cli'), { recursive: true })
-    writeFileSync(join(process.env.HOME, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }))
-    assert.equal(agyKeyMode(), true)
-    const keyless = await run('antigravity', { prompt: 'hi', system: '', cwd: process.env.HOME, access: 'plan' }, {}, () => {}).done
-    if (!/not installed/.test(keyless.error ?? '') && !process.env.GEMINI_API_KEY) assert.equal(keyless.error, AGY_NEEDS_KEY, 'key mode without a key does not start either')
+    const found = (await detect({}, {}, {})).find((a) => a.id === 'antigravity')
+    if (found?.found) {
+      assert.equal(found.ready, true, 'Antigravity over ACP is ready without a Gemini API key')
+      assert.equal(found.note, undefined)
+    }
   } finally {
     process.env.HOME = home
     if (profile === undefined) delete process.env.USERPROFILE

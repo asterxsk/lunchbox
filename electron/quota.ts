@@ -73,6 +73,12 @@ export async function readOpenCodeQuota(agent = 'opencode'): Promise<PlanLimits>
   } catch { return unavailable('Could not read OpenCode Go limits') }
 }
 
+const shortAntigravityGroup = (name: unknown) =>
+  String(name || 'Antigravity')
+    .trim()
+    .replace(/\s+models$/i, '')
+    .replace(/\s+and\s+/i, ' & ')
+
 export function antigravityQuota(stdout: string, agent = 'antigravity'): PlanLimits {
   const windows: PlanWindow[] = []
   try {
@@ -80,8 +86,8 @@ export function antigravityQuota(stdout: string, agent = 'antigravity'): PlanLim
     if (output.status !== 'SUCCESS' || output.command?.name !== 'usage' || !Array.isArray(output.command?.data?.groups)) throw new Error('Not usage output')
     for (const group of output.command.data.groups) for (const bucket of group.buckets ?? []) {
       if (typeof bucket.id !== 'string' || typeof bucket.remaining_fraction !== 'number' || !Number.isFinite(bucket.remaining_fraction)) continue
-      const label = bucket.window === '5h' ? '5-hour' : bucket.window === 'weekly' ? 'Weekly' : String(bucket.name || 'Quota')
-      windows.push({ id: bucket.id, label: `${String(group.name || 'Antigravity')} · ${label}`, used: clampPercent((1 - bucket.remaining_fraction) * 100) / 100, resets: reset(bucket.reset_time) })
+      const label = bucket.window === '5h' ? '5h' : bucket.window === 'weekly' ? 'Week' : String(bucket.name || 'Quota')
+      windows.push({ id: bucket.id, label: `${shortAntigravityGroup(group.name)} · ${label}`, used: clampPercent((1 - bucket.remaining_fraction) * 100) / 100, resets: reset(bucket.reset_time) })
     }
   } catch {}
   return { agent, at: Date.now(), windows, ...(!windows.length ? { error: 'Antigravity did not return usable quota information' } : {}) }

@@ -183,7 +183,7 @@ function WindowRow({ w, stale, at }: { w: PlanWindow; stale?: boolean; at?: numb
       : `This plan has not been used on this computer yet. Its size is worked out from what the first turns spend.`
   return (
     <div className={`window${stale ? ' stale' : ''}`} title={stale && at ? `Last read at ${clock(at)}` : undefined}>
-      <span className="wlabel">{w.label}</span>
+      <span className="wlabel" title={w.label}>{w.label}</span>
       <Meter value={left} cells={14} tone={left < 0.15 ? 'warn' : undefined} />
       <span className="wleft">{Math.round(left * 100)}% left</span>
       <span className="wtotal" title={tip}>{size}</span>

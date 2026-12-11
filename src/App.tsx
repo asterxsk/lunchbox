@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import type { Hit, RoomSummary, Skill } from '../shared/types'
 import { Loader, Sure } from './ui/bits'
 import { Logo } from './ui/Logo'
-import { IconAgents, IconBrowser, IconClock, IconFlows, IconImport, IconInbox, IconLibrary, IconPin, IconPlus, IconPool, IconSave, IconSearch, IconSettings, IconWorkshop } from './ui/icons'
+import { IconAgents, IconBrowser, IconChevron, IconClock, IconCustomize, IconFlows, IconImport, IconInbox, IconLibrary, IconPin, IconPlus, IconPool, IconSave, IconSearch, IconSettings, IconWorkshop } from './ui/icons'
 import { Onboarding } from './views/Onboarding'
 import { RoomView } from './views/Room'
 import { NewRoom } from './views/NewRoom'
@@ -208,6 +208,12 @@ export function App() {
   }, [])
   useLayoutEffect(() => { document.documentElement.dataset.platform = /^Win/.test(navigator.platform) ? 'win32' : /Mac/.test(navigator.platform) ? 'darwin' : 'linux' }, [])
   const searchButton = useRef<HTMLButtonElement>(null)
+  const [customOpen, setCustomOpen] = useState(false)
+  const customTimer = useRef<number | undefined>(undefined)
+  const openCustom = () => { clearTimeout(customTimer.current); setCustomOpen(true) }
+  const closeCustomSoon = () => { clearTimeout(customTimer.current); customTimer.current = window.setTimeout(() => setCustomOpen(false), 120) }
+  const closeCustom = () => { clearTimeout(customTimer.current); setCustomOpen(false) }
+  useEffect(() => () => clearTimeout(customTimer.current), [])
   const listed = useRef(new Set<string>())
   const first = useRef(true)
   // Archived rooms still exist, so archiving the open room leaves it open; only a deleted room sends you home.
@@ -346,6 +352,41 @@ export function App() {
         <button className={`sbitem${on('pool') ? ' on' : ''}`} onClick={() => go({ name: 'pool' })}>{on('pool') && sel}<IconPool />Pool</button>
         <button className={`sbitem${on('savings') ? ' on' : ''}`} onClick={() => go({ name: 'savings' })}>{on('savings') && sel}<IconSave />Savings</button>
         <button className={`sbitem${on('library') ? ' on' : ''}`} onClick={() => go({ name: 'library' })}>{on('library') && sel}<IconLibrary />Library</button>
+        <div className={`sbcustom${customOpen ? ' open' : ''}`}
+          onMouseEnter={openCustom}
+          onMouseLeave={closeCustomSoon}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) closeCustom() }}>
+          <button
+            className={`sbitem${on('flows') || on('browser') ? ' on' : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={customOpen}
+            onClick={() => (customOpen ? closeCustom() : openCustom())}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCustom() }
+              else if (e.key === 'Escape') closeCustom()
+            }}>
+            {(on('flows') || on('browser')) && sel}
+            <IconCustomize />Customize
+            {running.length ? <Loader size={10} /> : web.tabs.some((t) => t.busy) ? <i className="livedot" title="An agent is using the browser" /> : null}
+            <IconChevron />
+          </button>
+          {customOpen && (
+            <div className="menu sbcustom-menu" role="menu" aria-label="Customize"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' || e.key === 'ArrowLeft') { e.preventDefault(); closeCustom() }
+                else rove(e, e.currentTarget)
+              }}>
+              <button className={`sbitem${on('flows') ? ' on' : ''}`} role="menuitem" onClick={() => { go({ name: 'flows' }); closeCustom() }}>
+                {on('flows') && sel}<IconFlows />Flows
+                {running.length ? <Loader size={10} /> : flows.length ? <small>{flows.filter((f) => f.on && f.every).length || ''}</small> : null}
+              </button>
+              <button className={`sbitem${on('browser') ? ' on' : ''}`} role="menuitem" onClick={() => { go({ name: 'browser' }); closeCustom() }}>
+                {on('browser') && sel}<IconBrowser />Browser
+                {web.tabs.some((t) => t.busy) && <i className="livedot" title="An agent is using the browser" />}
+              </button>
+            </div>
+          )}
+        </div>
 
         {needs > 0 && <button className={`sbitem needsyou${on('waiting') ? ' on' : ''}`} onClick={() => go({ name: 'waiting' })}>{on('waiting') && sel}<IconInbox />Needs you<small>{needs}</small></button>}
         <div className="sblabel">Rooms<button className="sbimport" onClick={() => setImporting(true)} title="Import a chat from Claude Code, Codex, Gemini CLI or Grok" aria-label="Import a chat"><IconImport /></button></div>
@@ -369,11 +410,6 @@ export function App() {
           ))}
         </div>
         <div className="sbfoot">
-          <details className="sbcustom" open={on('flows') || on('browser') || undefined}>
-            <summary>Customize</summary>
-        <button className={`sbitem${on('flows') ? ' on' : ''}`} onClick={() => go({ name: 'flows' })}>{on('flows') && sel}<IconFlows />Flows{running.length ? <Loader size={10} /> : flows.length ? <small>{flows.filter((f) => f.on && f.every).length || ''}</small> : null}</button>
-        <button className={`sbitem${on('browser') ? ' on' : ''}`} onClick={() => go({ name: 'browser' })}>{on('browser') && sel}<IconBrowser />Browser{web.tabs.some((t) => t.busy) && <i className="livedot" title="An agent is using the browser" />}</button>
-          </details>
           <button className={`sbitem${on('workshop') ? ' on' : ''}`} onClick={() => go({ name: 'workshop' })} title="Ask an agent to add what Lunchbox is missing">{on('workshop') && sel}<IconWorkshop />Workshop{env.workshop && <i className="ws-dot" title="You are using your version" />}</button>
           <button className={`sbitem${on('agents') ? ' on' : ''}`} onClick={() => go({ name: 'agents' })}>{on('agents') && sel}<IconAgents />Agents<small>{ready_}</small></button>
           <button className={`sbitem${on('settings') ? ' on' : ''}`} onClick={() => go({ name: 'settings' })}>{on('settings') && sel}<IconSettings />Settings</button>
@@ -396,7 +432,7 @@ export function App() {
         {view.name === 'savings' && <Savings go={go} />}
         {view.name === 'library' && <Library go={go} say={say} />}
         {view.name === 'workshop' && <Workshop go={go} say={say} />}
-        {view.name === 'browser' && <Browser say={say} covered={palette} />}
+        {view.name === 'browser' && <Browser say={say} covered={palette || customOpen} />}
         {view.name === 'settings' && <Settings edit={view.edit} theme={theme} setTheme={setTheme} mode={mode} setMode={setMode} custom={custom} tune={tune} setTune={setTune} keepTheme={keepTheme} dropTheme={dropTheme} themeWithAgent={themeWithAgent} ascii={ascii} setAscii={setAscii} reach={reach} setReach={setReach} look={look} setLook={setLook} say={say} restart={() => flow(() => { keep('ready', false); setReady(false) })} />}
         </Guard>
       </main>
