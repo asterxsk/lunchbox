@@ -10,7 +10,7 @@ import type { Bench } from './bench'
 import { logoOf } from '../../shared/logos'
 import { localSetup } from '../local'
 import { HOOK_TIMEOUT } from '../hands'
-import { acpModels, runAcp } from '../acp/client'
+import { acpEfforts, acpModels, clearAcpCatalog, runAcp } from '../acp/client'
 
 export type Input = {
   permission?: (title: string) => Promise<boolean>
@@ -331,6 +331,7 @@ async function locate(bin: string) {
 const paths = new Map<string, string>()
 
 export async function detect(keys: Record<string, string>, models: Record<string, string>, health: Record<string, string>): Promise<AgentInfo[]> {
+  clearAcpCatalog()
   // Google moved everyone but paid API key and Enterprise users to Antigravity, so Gemini CLI is
   // only listed where it is already installed.
   return Promise.all(
@@ -436,9 +437,25 @@ function codexTakes(model: string | undefined, effort: string) {
   return !m?.supported_reasoning_levels?.length || m.supported_reasoning_levels.some((l) => l.effort === effort)
 }
 
+const acpProbes = new Map<string, Promise<unknown>>()
+async function ensureAcpCatalog(acp: Connector) {
+  if (acpModels(acp.id).length) return
+  let p = acpProbes.get(acp.id)
+  if (!p) {
+    p = testConnector(acp, '').finally(() => acpProbes.delete(acp.id))
+    acpProbes.set(acp.id, p)
+  }
+  await p
+}
+
 // What the person can set as effort for an agent with a given model, in order. Empty when the
 // tool or model has no such setting. Claude Code takes the same five levels for every model.
 export async function effortsFor(id: string, model?: string): Promise<string[]> {
+  const d = def(id)
+  if (d?.acp) {
+    await ensureAcpCatalog(d.acp)
+    return acpEfforts(id, model)
+  }
   if (id === 'claude') return ['low', 'medium', 'high', 'xhigh', 'max']
   if (id === 'codex') {
     const list = codexCache()
@@ -459,7 +476,7 @@ async function grokModels() {
 export async function modelsFor(id: string, keys: Record<string, string>) {
   const d = def(id)
   if (d?.acp) {
-    if (!acpModels(id).length) await testConnector(d.acp, '')
+    await ensureAcpCatalog(d.acp)
     return acpModels(id)
   }
   if (d?.id === 'claude') return CLAUDE_MODELS

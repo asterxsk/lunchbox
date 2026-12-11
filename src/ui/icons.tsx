@@ -30,7 +30,6 @@ export const IconPool = () => <svg {...P}><path d="M2.5 13.5h11" /><rect x="3.5"
 // Three stacked coins, the top one a reused copy of the one below.
 export const IconSave = () => <svg {...P}><ellipse cx="8" cy="4.5" rx="5" ry="2" /><path d="M3 4.5v3.5c0 1.1 2.24 2 5 2s5-.9 5-2V4.5M3 8v3.5c0 1.1 2.24 2 5 2s5-.9 5-2V8" /></svg>
 export const IconLibrary = () => <svg {...P}><rect x="2.5" y="2.5" width="3" height="11" rx=".75" /><rect x="6.5" y="2.5" width="3" height="11" rx=".75" /><path d="M10.6 3.2l2.6-.7 2 10.5-2.6.7z" transform="translate(-1.6 .3)" /></svg>
-export const IconCustomize = () => <svg {...P}><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /><path d="M11.25 2.75v4M9.25 4.75h4" /></svg>
 export const IconClip = () => <svg {...P}><path d="M12.5 7.5 8 12a3 3 0 0 1-4.25-4.25l5-5a2 2 0 0 1 2.83 2.83L6.8 10.4a1 1 0 0 1-1.4-1.4L9.8 4.6" /></svg>
 export const IconDiff = () => <svg {...P}><path d="M5 2.5v7M1.5 6h7M8 13h6.5" /><path d="M11 3v7M8.5 7.5 11 10l2.5-2.5" /></svg>
 export const IconRewind = () => <svg {...P}><path d="M3 3v3.5h3.5" /><path d="M3.4 6.3A5 5 0 1 1 3.5 10" /></svg>

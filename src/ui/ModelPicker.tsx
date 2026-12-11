@@ -139,8 +139,29 @@ function Choices({ a, value, back, alone }: { a: AgentInfo; value: string; back:
   )
 }
 
-const LEVEL_NAMES: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra' }
+const LEVEL_NAMES: Record<string, string> = {
+  off: 'Off',
+  none: 'Off',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+  ultra: 'Ultra',
+  thinking: 'On',
+  on: 'On',
+}
+const CHIP_LEVEL_NAMES: Record<string, string> = {
+  ...LEVEL_NAMES,
+  off: 'No thinking',
+  none: 'No thinking',
+  thinking: 'Thinking',
+  on: 'Thinking',
+}
 const LEVEL_LINES: Record<string, string> = {
+  off: 'Answers directly without extended thinking',
+  none: 'Answers directly without extended thinking',
   minimal: 'Answers almost at once',
   low: 'Quick, for small and clear jobs',
   medium: 'Balanced for everyday work',
@@ -148,13 +169,18 @@ const LEVEL_LINES: Record<string, string> = {
   xhigh: 'Takes longer on hard problems',
   max: 'Its deepest thinking, and the slowest',
   ultra: 'Everything it has, and the most of your plan',
+  thinking: 'Thinks through the problem before answering',
+  on: 'Thinks through the problem before answering',
 }
 
 // The levels a model takes, asked once per agent and model while the app runs.
 const levelCache = new Map<string, Promise<string[]>>()
 function levelsOf(id: string, model: string) {
   const k = `${id}|${model}`
-  if (!levelCache.has(k)) levelCache.set(k, desk.call('agents:efforts', id, model).then((r: unknown) => (Array.isArray(r) ? (r as string[]) : []), () => { levelCache.delete(k); return [] as string[] }))
+  if (!levelCache.has(k)) {
+    const forget = () => { levelCache.delete(k); return [] as string[] }
+    levelCache.set(k, desk.call('agents:efforts', id, model).then((r: unknown) => (Array.isArray(r) && r.length ? (r as string[]) : forget()), forget))
+  }
   return levelCache.get(k)!
 }
 function useLevels(id: string, model: string) {
@@ -174,18 +200,40 @@ function useLevel(a: AgentInfo, model: string) {
 // What the crew row shows beside an agent: its model, and its effort when one is picked.
 function ChipLabel({ a, model }: { a: AgentInfo; model: string }) {
   const { now } = useLevel(a, model)
-  return <><span className="chipmodel">{model ? modelName(model) : now ? 'Default' : 'Default model'}</span>{now && <span className="chiplevel">{LEVEL_NAMES[now] ?? now}</span>}</>
+  return <><span className="chipmodel">{model ? modelName(model) : now ? 'Default' : 'Default model'}</span>{now && <span className="chiplevel">{CHIP_LEVEL_NAMES[now] ?? now}</span>}</>
 }
 
-// How hard the agent thinks, for the model picked above: a row of steps that fills from the left,
-// like a signal meter. Only the levels that model takes are offered, and a model with no such
-// setting shows nothing. Pointing at a step says what it does before it is picked; picking the lit
-// step again, or Default, leaves the level to the tool.
+// How hard the agent thinks, for the model picked above: a native toggle for on/off thinking
+// models, or a row of steps that fills from the left for multi-level models. Only the levels that
+// model takes are offered, and a model with no such setting shows nothing.
 export function Effort({ a, model }: { a: AgentInfo; model: string }) {
   const { levels, now, efforts } = useLevel(a, model)
   const [peek, setPeek] = useState<string | null>(null)
   if (!levels.length) return null
   const set = (v: string) => reload.settings({ effort: { ...efforts, [a.id]: v } })
+  const thinking = a.id === 'antigravity' || levels.includes('thinking') || levels.includes('off') || levels.includes('on')
+  const toggleOnly = levels.length === 2 && (levels[0] === 'off' || levels[0] === 'none') && (levels[1] === 'thinking' || levels[1] === 'on')
+  if (toggleOnly) {
+    const enabled = now === levels[1]
+    return (
+      <div className="effort">
+        <div className="efforthead">
+          <b>Thinking</b>
+          <span key={now || 'default'} className="effortname">{now ? LEVEL_NAMES[now] ?? now : 'Default'}</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label={`Thinking for ${a.short}`}
+            className={`toggle efforttoggle${enabled ? ' on' : ''}`}
+            onClick={() => set(enabled ? levels[0] : levels[1])}>
+            <i />
+          </button>
+        </div>
+        <p key={`l${now}`} className="effortline">{now ? LEVEL_LINES[now] ?? 'Thinking mode' : `As you set it up in ${a.name}`}</p>
+      </div>
+    )
+  }
   const shown = peek ?? now
   const lit = levels.indexOf(shown)
   const key = (e: React.KeyboardEvent) => {
@@ -198,11 +246,11 @@ export function Effort({ a, model }: { a: AgentInfo; model: string }) {
   return (
     <div className="effort">
       <div className="efforthead">
-        <b>Effort</b>
+        <b>{thinking ? 'Thinking' : 'Effort'}</b>
         <span key={shown || 'default'} className="effortname">{shown ? LEVEL_NAMES[shown] ?? shown : 'Default'}</span>
         <button className={`effortreset${now ? '' : ' hidden'}`} onClick={() => set('')} tabIndex={now ? 0 : -1} aria-hidden={!now}>Default</button>
       </div>
-      <div className="effortsteps" role="slider" tabIndex={0} aria-label={`Effort for ${a.short}`}
+      <div className="effortsteps" role="slider" tabIndex={0} aria-label={`${thinking ? 'Thinking' : 'Effort'} for ${a.short}`}
         aria-valuemin={0} aria-valuemax={levels.length} aria-valuenow={levels.indexOf(now) + 1} aria-valuetext={now ? LEVEL_NAMES[now] ?? now : 'Default'}
         onKeyDown={key} onPointerLeave={() => setPeek(null)} style={{ ['--n' as string]: levels.length }}>
         {levels.map((v, i) => (

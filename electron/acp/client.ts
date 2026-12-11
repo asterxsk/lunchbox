@@ -18,8 +18,166 @@ import { clientTerminals } from './terminals'
 type Wire = Record<string, any>
 type Peer = { request<Response = Wire>(method: string, params?: unknown, options?: { signal?: AbortSignal }): Promise<Response>; notify(method: string, params?: unknown): Promise<void> }
 const ZERO = { input: 0, output: 0, cached: 0, cost: 0, v: 2 as const }
-const models = new Map<string, string[]>()
-export const acpModels = (id: string) => models.get(id) ?? []
+const VARIANT_ORDER = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'thinking', 'on']
+const THINKING_EFFORT_SUFFIX = /-thinking-(none|minimal|low|medium|high|xhigh|max|ultra)$/i
+const EFFORT_SUFFIX = /-(none|minimal|low|medium|high|xhigh|max|ultra)$/i
+const NO_THINKING_SUFFIX = /-(?:no|non)-thinking$/i
+const THINKING_SUFFIX = /-thinking$/i
+const NAME_VARIANT = /\s*\((off|none|minimal|low|medium|high|extra\s+high|xhigh|max|ultra|thinking)\)\s*$/i
+
+export type AcpModelEntry = { id: string; name?: string }
+export type AcpModelCatalog = {
+  models: string[]
+  levels: Map<string, string[]>
+  variants: Map<string, Map<string, string>>
+  fallbacks: Map<string, string>
+  rawToBase: Map<string, string>
+  current?: string
+  thoughtConfigId?: string
+  thoughtLevels: string[]
+}
+
+const catalogs = new Map<string, AcpModelCatalog>()
+export const acpModels = (id: string) => catalogs.get(id)?.models ?? []
+export function clearAcpCatalog(id?: string) {
+  if (id) catalogs.delete(id)
+  else catalogs.clear()
+}
+
+function splitVariant(entry: AcpModelEntry): { base: string; tag: string | null } {
+  const id = entry.id
+  let m = id.match(THINKING_EFFORT_SUFFIX)
+  if (m) return { base: id.slice(0, -m[0].length), tag: m[1].toLowerCase() }
+  m = id.match(EFFORT_SUFFIX)
+  if (m) return { base: id.slice(0, -m[0].length), tag: m[1].toLowerCase() }
+  m = id.match(NO_THINKING_SUFFIX)
+  if (m) return { base: id.slice(0, -m[0].length), tag: 'off' }
+  m = id.match(THINKING_SUFFIX)
+  if (m) return { base: id.slice(0, -m[0].length), tag: 'thinking' }
+  if (entry.name) {
+    m = entry.name.match(NAME_VARIANT)
+    if (m) {
+      const raw = m[1].toLowerCase().replace(/\s+/g, '')
+      return { base: entry.name.slice(0, -m[0].length).trim(), tag: raw === 'extrahigh' ? 'xhigh' : raw }
+    }
+  }
+  return { base: id, tag: null }
+}
+
+const sortLevels = (list: string[]) => [...list].sort((a, b) => {
+  const ia = VARIANT_ORDER.indexOf(a), ib = VARIANT_ORDER.indexOf(b)
+  return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
+})
+
+export function groupAcpModels(
+  entries: (string | AcpModelEntry)[],
+  current?: string,
+  thoughtConfigId?: string,
+  thoughtLevels: string[] = [],
+): AcpModelCatalog {
+  const seen = new Set<string>()
+  const list: AcpModelEntry[] = []
+  for (const raw of entries) {
+    const entry = typeof raw === 'string' ? { id: raw } : raw
+    if (!entry.id || seen.has(entry.id)) continue
+    seen.add(entry.id)
+    list.push(entry)
+  }
+  const grouped = new Map<string, { entry: AcpModelEntry; tag: string | null }[]>()
+  const byName = new Map<string, { entry: AcpModelEntry; tag: string | null }[]>()
+  for (const entry of list) {
+    const split = splitVariant(entry)
+    // Name-based grouping is only used when the modelId itself has no suffix and matches another entry by display name.
+    const usedName = entry.name && split.base === entry.name.replace(NAME_VARIANT, '').trim() && split.base !== entry.id
+    if (usedName) {
+      const bucket = byName.get(split.base) ?? []
+      bucket.push({ entry, tag: split.tag })
+      byName.set(split.base, bucket)
+    } else {
+      const bucket = grouped.get(split.base) ?? []
+      bucket.push({ entry, tag: split.tag })
+      grouped.set(split.base, bucket)
+    }
+  }
+  // Attach bare display-name siblings (e.g. "Foo" alongside "Foo (Thinking)") to their name group.
+  for (const [nameBase, nameBucket] of byName) {
+    for (const [base, bucket] of [...grouped]) {
+      if (bucket.length === 1 && bucket[0].tag === null && bucket[0].entry.name?.trim() === nameBase) {
+        nameBucket.unshift(bucket[0])
+        grouped.delete(base)
+      }
+    }
+    grouped.set(nameBase, nameBucket)
+  }
+
+  const models: string[] = []
+  const levels = new Map<string, string[]>()
+  const variants = new Map<string, Map<string, string>>()
+  const fallbacks = new Map<string, string>()
+  const rawToBase = new Map<string, string>()
+
+  for (const [base, bucket] of grouped) {
+    if (bucket.length < 2) {
+      const raw = bucket[0].entry.id
+      models.push(raw)
+      rawToBase.set(raw, raw)
+      fallbacks.set(raw, raw)
+      continue
+    }
+    const varMap = new Map<string, string>()
+    let bare: string | undefined
+    for (const { entry, tag } of bucket) {
+      if (tag === null) bare ??= entry.id
+      else if (!varMap.has(tag)) varMap.set(tag, entry.id)
+    }
+    if (bare) {
+      const bareKey = !varMap.has('off') ? 'off' : !varMap.has('none') ? 'none' : undefined
+      if (bareKey) varMap.set(bareKey, bare)
+    }
+    if (varMap.size < 2) {
+      for (const { entry } of bucket) {
+        models.push(entry.id)
+        rawToBase.set(entry.id, entry.id)
+        fallbacks.set(entry.id, entry.id)
+      }
+      continue
+    }
+    // Use the bare model id if available, otherwise the slug base.
+    const key = bare ?? base
+    const lvls = sortLevels([...varMap.keys()])
+    const currentInGroup = current && bucket.some((b) => b.entry.id === current) ? current : undefined
+    const fallback = currentInGroup ?? bare ?? varMap.get('medium') ?? varMap.get('high') ?? bucket[0].entry.id
+    models.push(key)
+    levels.set(key, lvls)
+    variants.set(key, varMap)
+    fallbacks.set(key, fallback)
+    for (const { entry } of bucket) rawToBase.set(entry.id, key)
+  }
+  return { models, levels, variants, fallbacks, rawToBase, current, thoughtConfigId, thoughtLevels: sortLevels(thoughtLevels) }
+}
+
+export function acpEfforts(id: string, model?: string): string[] {
+  const cat = catalogs.get(id)
+  if (!cat) return []
+  const key = model ? (cat.rawToBase.get(model) ?? model) : (cat.current ? (cat.rawToBase.get(cat.current) ?? cat.current) : undefined)
+  if (key && cat.levels.has(key)) return cat.levels.get(key)!
+  if (cat.thoughtLevels.length) return cat.thoughtLevels
+  return []
+}
+
+export function resolveAcpSelection(cat: AcpModelCatalog, model?: string, effort?: string): { modelId?: string; thoughtValue?: string } {
+  const targetBase = model ? (cat.rawToBase.get(model) ?? model) : (effort && cat.current ? (cat.rawToBase.get(cat.current) ?? cat.current) : undefined)
+  if (targetBase && cat.variants.has(targetBase)) {
+    const varMap = cat.variants.get(targetBase)!
+    if (effort && varMap.has(effort)) return { modelId: varMap.get(effort)! }
+    if (model && cat.rawToBase.has(model)) return { modelId: model }
+    if (model) return { modelId: cat.fallbacks.get(targetBase)! }
+    return {}
+  }
+  const thoughtValue = effort && cat.thoughtConfigId && cat.thoughtLevels.includes(effort) ? effort : undefined
+  return { modelId: model || undefined, thoughtValue }
+}
+
 const finite = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0
 const textOf = (content: Wire | Wire[] | undefined): string => Array.isArray(content) ? content.map(textOf).join('') : content?.type === 'text' ? String(content.text ?? '') : ''
 
@@ -218,13 +376,28 @@ export function runAcp(config: Connector, executable: string, args: string[], in
       if (canResume) result.session = sessionId
       const options: Wire[] = session.configOptions ?? []
       const modelOption = options.find((o) => o.category === 'model' && o.type === 'select')
+      const thoughtOption = options.find((o) => (o.category === 'thought_level' || /^(thought_level|reasoning_effort|thinking)$/.test(String(o.id ?? ''))) && o.type === 'select')
       const choices: Wire[] = (modelOption?.options ?? []).flatMap((o: Wire) => o.options ?? [o])
-      models.set(config.id, (session.models?.availableModels ?? choices).map((m: Wire) => m.modelId ?? m.value).filter((m: unknown): m is string => typeof m === 'string'))
+      const rawEntries: AcpModelEntry[] = (session.models?.availableModels ?? choices)
+        .map((m: Wire) => ({ id: m.modelId ?? m.value, name: typeof m.name === 'string' ? m.name : undefined }))
+        .filter((m: AcpModelEntry): m is AcpModelEntry => typeof m.id === 'string' && !!m.id)
+      const currentModel = typeof session.models?.currentModelId === 'string'
+        ? session.models.currentModelId
+        : typeof modelOption?.currentValue === 'string' ? modelOption.currentValue : undefined
+      const thoughtChoices: Wire[] = (thoughtOption?.options ?? []).flatMap((o: Wire) => o.options ?? [o])
+      const thoughtLevels = thoughtChoices.map((o: Wire) => o.value).filter((v: unknown): v is string => typeof v === 'string' && !!v)
+      const catalog = groupAcpModels(rawEntries, currentModel, typeof thoughtOption?.id === 'string' ? thoughtOption.id : undefined, thoughtLevels)
+      catalogs.set(config.id, catalog)
       if (probe) { result.text = `ACP v${protocol} connected`; return result }
-      if (input.model) {
-        if (modelOption) await peer.request('session/set_config_option', { sessionId, configId: modelOption.id, value: input.model }, { signal: ctl.signal })
-        else if (protocol === 1 && session.models) await peer.request('session/set_model', { sessionId, modelId: input.model }, { signal: ctl.signal })
-        else throw new Error('This ACP agent does not advertise model selection. Clear the model to use its default.')
+      const selected = resolveAcpSelection(catalog, input.model, input.effort)
+      if (selected.modelId) {
+        if (modelOption) await peer.request('session/set_config_option', { sessionId, configId: modelOption.id, value: selected.modelId }, { signal: ctl.signal })
+        else if (protocol === 1 && session.models) await peer.request('session/set_model', { sessionId, modelId: selected.modelId }, { signal: ctl.signal })
+        else if (input.model) throw new Error('This ACP agent does not advertise model selection. Clear the model to use its default.')
+        result.model = selected.modelId
+      }
+      if (selected.thoughtValue && catalog.thoughtConfigId) {
+        await peer.request('session/set_config_option', { sessionId, configId: catalog.thoughtConfigId, value: selected.thoughtValue }, { signal: ctl.signal })
       }
       // Prefer a read-only mode when advertised; the client's permission policy remains authoritative.
       if (protocol === 1 && input.access === 'plan' && session.modes?.availableModes?.some((m: Wire) => m.id === 'plan')) {

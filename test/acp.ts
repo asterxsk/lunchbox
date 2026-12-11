@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, mkdirSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { runAcp } from '../electron/acp/client'
+import { groupAcpModels, resolveAcpSelection, runAcp } from '../electron/acp/client'
 import { acpPermissionDisposition } from '../electron/policy'
 import { antigravityQuota, openCodeQuota, resolveQuota } from '../electron/quota'
 import { fullWindows } from '../electron/limits'
@@ -137,4 +137,47 @@ test('ACP terminals: permissions, UTF-8 output bounds and release use actual pro
     terminal.release({ sessionId: 's', terminalId })
     assert.throws(() => terminal.output({ sessionId: 's', terminalId }), /Unknown terminal/)
   } finally { terminal.dispose() }
+})
+
+test('ACP models: thinking and effort variants collapse into a native toggle and resolve back to raw ids', () => {
+  const catalog = groupAcpModels([
+    { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
+    { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)' },
+    { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' },
+    { id: 'gemini-3.8-flash-minimal', name: 'Gemini 3.8 Flash (Minimal)' },
+    { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
+    { id: 'claude-sonnet-4-6-thinking', name: 'Claude Sonnet 4.6 (Thinking)' },
+    { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)' },
+    { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' },
+  ], 'gemini-3.8-flash-medium')
+  assert.deepEqual(catalog.models, ['gemini-3.8-flash', 'claude-sonnet-4-6', 'claude-opus-4-6-thinking', 'gpt-oss-120b-medium'])
+  assert.deepEqual(catalog.levels.get('gemini-3.8-flash'), ['minimal', 'low', 'medium', 'high'])
+  assert.deepEqual(catalog.levels.get('claude-sonnet-4-6'), ['off', 'thinking'])
+  assert.equal(catalog.levels.get('claude-opus-4-6-thinking'), undefined, 'single-variant models stay as-is')
+  assert.equal(resolveAcpSelection(catalog, 'gemini-3.8-flash', 'high').modelId, 'gemini-3.8-flash-high')
+  assert.equal(resolveAcpSelection(catalog, 'gemini-3.8-flash', '').modelId, 'gemini-3.8-flash-medium')
+  assert.equal(resolveAcpSelection(catalog, 'claude-sonnet-4-6', 'thinking').modelId, 'claude-sonnet-4-6-thinking')
+  assert.equal(resolveAcpSelection(catalog, 'claude-sonnet-4-6', 'off').modelId, 'claude-sonnet-4-6')
+  assert.equal(resolveAcpSelection(catalog, '', 'high').modelId, 'gemini-3.8-flash-high', 'default model switches thinking level too')
+  assert.equal(resolveAcpSelection(catalog, 'gemini-3.8-flash-low', '').modelId, 'gemini-3.8-flash-low', 'legacy saved variant id still works')
+
+  const thinkingEffort = groupAcpModels([
+    'claude-sonnet-4-6',
+    'claude-sonnet-4-6-thinking-low',
+    'claude-sonnet-4-6-thinking-high',
+  ])
+  assert.deepEqual(thinkingEffort.models, ['claude-sonnet-4-6'])
+  assert.deepEqual(thinkingEffort.levels.get('claude-sonnet-4-6'), ['off', 'low', 'high'])
+  assert.equal(resolveAcpSelection(thinkingEffort, 'claude-sonnet-4-6', 'high').modelId, 'claude-sonnet-4-6-thinking-high')
+
+  const named = groupAcpModels([
+    { id: 'MODEL_A', name: 'Gemini 4 Neon (Low)' },
+    { id: 'MODEL_B', name: 'Gemini 4 Neon (High)' },
+  ])
+  assert.deepEqual(named.models, ['Gemini 4 Neon'])
+  assert.deepEqual(named.levels.get('Gemini 4 Neon'), ['low', 'high'])
+  assert.equal(resolveAcpSelection(named, 'Gemini 4 Neon', 'high').modelId, 'MODEL_B')
+
+  const nativeConfig = groupAcpModels(['gemini-4-neon'], 'gemini-4-neon', 'thought_level', ['low', 'medium', 'high'])
+  assert.deepEqual(resolveAcpSelection(nativeConfig, 'gemini-4-neon', 'high'), { modelId: 'gemini-4-neon', thoughtValue: 'high' })
 })
