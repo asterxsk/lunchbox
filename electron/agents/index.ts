@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import type { Access, AgentInfo, Act, Connector, Meter, Usage } from '../../shared/types'
 import { capture, env, launch, probe, runnable, stop, version, which } from '../system'
-import { antigravity, claudeLike, codex, gemini, limitOf, reason, textOut, type Turn, type Update } from './parse'
+import { claudeLike, codex, gemini, limitOf, reason, textOut, type Turn, type Update } from './parse'
 import { chat, listModels, parseHeaders, PROVIDERS } from './http'
 import type { Bench } from './bench'
 import { logoOf } from '../../shared/logos'
@@ -227,22 +227,7 @@ export const CATALOG: Def[] = [
   {
     id: 'antigravity', name: 'Antigravity', short: 'Antigravity', maker: 'Google', via: 'cli', bin: 'agy', tools: true, mark: 'gemini',
     good: 'Long files, review, second opinions', alphabet: '.,oO0@',
-    // Headless, a permission it would ask for is refused, so Ask runs as Plan: it reads and
-    // proposes, and nothing changes. Auto is agy's own auto mode, which agy -p uses wherever the
-    // account has it: edits in the folder, commands in its sandbox (the folder, temp and build
-    // caches writable, no network, ~/.ssh and .env blocked) and its own check on anything that
-    // has to leave it. Passing no mode keeps that, and falls back to agy's default elsewhere.
-    spawn: (i) => ({
-      args: [
-        '--print=', '--input-format', 'stream-json', '--output-format', 'stream-json',
-        ...{ plan: ['--mode', 'plan'], ask: i.allow?.length ? ['--mode', 'accept-edits'] : ['--mode', 'plan'], workspace: [], full: ['--dangerously-skip-permissions'] }[i.access],
-        ...agyChoice(i.model, i.effort),
-        ...(i.session ? ['--conversation', i.session] : []),
-      ],
-      // A prompt as an argument would not fit a whole room on Windows; on stdin it is one message.
-      stdin: JSON.stringify({ event: 'user', message: { content: prompt(i) } }) + '\n',
-      parser: antigravity(),
-    }),
+    acp: { id: 'antigravity', name: 'Antigravity', kind: 'acp', command: 'agy', args: 'acp' },
   },
   {
     id: 'gemini', name: 'Gemini CLI', short: 'Gemini', maker: 'Google', via: 'cli', bin: 'gemini', tools: true, mark: 'gemini',
@@ -363,10 +348,6 @@ export async function detect(keys: Record<string, string>, models: Record<string
           return { ...base, found: false, ready: false, note: `There is a ${d.bin} at ${path}, but it does not start. Install ${d.name} again, then check again.` }
         }
         paths.set(d.id, path)
-        if (d.id === 'antigravity') {
-          lastKey = agyKey(keys)
-          if (!agyKeyMode() || !lastKey) return { ...base, found: true, ready: false, version: started.version || undefined, note: AGY_NEEDS_KEY }
-        }
         return { ...base, found: true, ready: true, version: started.version || undefined }
       }
       if (d.via === 'local') {
@@ -391,29 +372,11 @@ const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'claude-fable-5-2', '
 // Gemini CLI has no command that lists models; these are the ones it accepts by name, newest first.
 const GEMINI_MODELS = ['auto-gemini-3', 'gemini-3.1-pro-preview', 'gemini-3-pro-preview', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-flash-lite']
 
-// Google lets other apps run Antigravity only on a Gemini API key, never on a person's Google
-// account: an app driving agy under a consumer login can get that account suspended. agy uses a
-// key when its own settings name the gemini provider and GEMINI_API_KEY is set; Lunchbox checks
-// both before every run and never starts agy any other way.
-export const agySettings = () => join(homedir(), '.gemini', 'antigravity-cli', 'settings.json')
-export function agyKeyMode() {
-  try { return JSON.parse(readFileSync(agySettings(), 'utf8')).modelProvider === 'gemini' } catch { return false }
-}
-const agyKey = (keys: Record<string, string>) => keys.google || process.env.GEMINI_API_KEY || ''
-export const AGY_NEEDS_KEY = 'Google allows apps to run Antigravity only with a Gemini API key, not your Google account. Set it up here in one step.'
-
 // `agy models` prints one model a line: its id, a tab, then the name it shows. A model offered
 // at several efforts comes as one id per effort (gemini-3.8-flash-high); agy also takes the bare
 // id with --effort, so the list shows each model once and effort is picked beside it.
 const LEVEL = /-(minimal|low|medium|high|xhigh|max)$/
 const agyEfforts = new Map<string, string[]>()
-// The key the last agent check saw, so the model list can be read with it.
-let lastKey = ''
-async function antigravityModels() {
-  const path = paths.get('antigravity') ?? (await locate('agy'))
-  if (!path || !agyKeyMode()) return []
-  return learnAgyModels(await capture(path, ['models'], 15000, await env(lastKey ? { GEMINI_API_KEY: lastKey } : {})))
-}
 
 export function learnAgyModels(out: string) {
   const ids = [...out.matchAll(/^([\w.:/-]+)\t/gm)].map((m) => m[1])
@@ -482,12 +445,6 @@ export async function effortsFor(id: string, model?: string): Promise<string[]> 
     const m = model ? list.find((x) => x.slug === model) : codexDefault(list)
     return (m?.supported_reasoning_levels ?? []).map((l) => l.effort!).filter(Boolean)
   }
-  if (id === 'antigravity') {
-    if (!model) return []
-    if (!agyEfforts.size) await antigravityModels()
-    const level = model.match(LEVEL)?.[1]
-    return agyEfforts.get(model) ?? (level ? agyEfforts.get(model.slice(0, -level.length - 1)) : undefined) ?? []
-  }
   return []
 }
 
@@ -509,7 +466,6 @@ export async function modelsFor(id: string, keys: Record<string, string>) {
   if (d?.id === 'codex') return codexModels()
   if (d?.id === 'grok') return grokModels()
   if (d?.id === 'gemini') return GEMINI_MODELS
-  if (d?.id === 'antigravity') return antigravityModels()
   if (!d || d.via === 'cli') return []
   wear(d, keys)
   const all = await listModels(providerOf(d), keys[d.key!] ?? '')
@@ -562,13 +518,7 @@ export function run(id: string, input: Input, keys: Record<string, string>, onUp
     const path = paths.get(id) || (await locate(d.bin!))
     if (!path) return failed(`${d.name} is not installed on this computer`)
     const file = join(tmpdir(), `lunchbox-${process.pid}-${t0}-${Math.random().toString(36).slice(2, 8)}.txt`)
-    if (id === 'antigravity') {
-      if (!agyKeyMode() || !agyKey(keys)) return failed(AGY_NEEDS_KEY)
-      lastKey = agyKey(keys)
-      if (input.model && !agyEfforts.size) await antigravityModels()
-    }
     const spec = d.spawn!(input, file)
-    if (id === 'antigravity') spec.env = { ...spec.env, GEMINI_API_KEY: agyKey(keys) }
     // The prompt and the hands token are in these files, so they go however the turn ends.
     try {
       if (spec.file) writeFileSync(file, spec.file, { mode: 0o600 })

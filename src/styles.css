@@ -106,7 +106,7 @@ textarea:focus-visible,input:focus-visible,[role=dialog]:focus{outline:0}
 
 /* Window: a dark frame holding one sheet. The frame is chrome, the sheet is work. */
 .app{height:100%;display:grid;grid-template-columns:232px 1fr}
-.sidebar{display:flex;flex-direction:column;padding:0 8px 8px;min-height:0}
+.sidebar{display:flex;flex-direction:column;padding:0 8px 8px;min-height:0;position:relative;z-index:10}
 .sbtop{height:44px;flex:none;-webkit-app-region:drag}
 /* The name row heads the sidebar: mark over the icon column, name over the labels. */
 .sbbrand{display:flex;align-items:center;gap:6px;height:30px;margin:-4px 0 10px;padding-right:6px}
@@ -1136,5 +1136,14 @@ html[data-platform=win32] .ntoasts,html[data-platform=win32] .nbanner{top:60px}
 .npoints svg{flex:none;width:14px;height:14px;margin-top:2px;color:var(--focus,var(--ink));opacity:.85}
 .nfoot{font-size:12px;color:var(--faint)}
 
-.sbcustom summary{padding:8px;font:11px var(--mono);color:var(--faint);cursor:pointer}
-.sbcustom .sbitem{width:100%}
+.sbcustom{position:relative}
+.sbcustom>.sbitem{width:100%}
+.sbcustom>.sbitem .chev{margin-left:auto;color:var(--faint);transition:color 140ms var(--out)}
+.sbcustom>.sbitem :is(.loader,.livedot)+.chev{margin-left:0}
+.sbcustom.open>.sbitem:not(.on){color:var(--ink);background:var(--hover)}
+.sbcustom.open>.sbitem .chev,.sbcustom>.sbitem:hover .chev{color:var(--dim)}
+.sbcustom-menu{left:calc(100% + 6px);top:-4px;bottom:auto;width:196px;display:flex;flex-direction:column;gap:1px;transform-origin:top left;animation:sbmenu 140ms var(--out) both}
+.sbcustom-menu::before{content:"";position:absolute;top:0;bottom:0;left:-10px;width:10px}
+.sbcustom-menu .sbitem{width:100%}
+.sbcustom-menu .sbitem small{margin-left:auto}
+@keyframes sbmenu{from{opacity:0;transform:scale(.97) translateX(-4px)}}

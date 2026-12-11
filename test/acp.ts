@@ -103,10 +103,14 @@ test('quota: OpenCode Go is model scoped; Antigravity pools stay separate; stale
   assert.equal(go.windows.length, 2)
   assert.equal(fullWindows(go, 'anthropic/claude-sonnet').length, 0)
   assert.equal(fullWindows(go, 'opencode-go/glm').length, 1)
-  const agy = antigravityQuota(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [{ name: 'Gemini', buckets: [{ id: 'gemini-5h', remaining_fraction: 0, reset_time: resetsAt }, { id: '3p-5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' }] }] } } }))
+  const agy = antigravityQuota(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.13, reset_time: resetsAt }, { id: 'gemini-5h', window: '5h', remaining_fraction: 0, reset_time: resetsAt }] },
+    { name: 'Claude and GPT models', buckets: [{ id: '3p-weekly', window: 'weekly', remaining_fraction: 0.08, reset_time: resetsAt }, { id: '3p-5h', window: '5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' }] },
+  ] } } }))
+  assert.deepEqual(agy.windows.map((w) => w.label), ['Gemini · Week', 'Gemini · 5h', 'Claude & GPT · Week', 'Claude & GPT · 5h'])
   assert.equal(fullWindows(agy, 'gemini-pro').length, 1)
   assert.equal(fullWindows(agy, 'claude-sonnet').length, 0)
-  assert.equal(agy.windows[1].resets, undefined)
+  assert.equal(agy.windows[3].resets, undefined)
   const stale = resolveQuota(agy, { agent: 'antigravity', at: Date.now() + 5000, windows: [], error: 'offline' })
   assert.equal(stale.at, agy.at)
   assert.equal(stale.stale, true)

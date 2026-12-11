@@ -113,7 +113,7 @@ You can also download the dmg, the Windows installer, the deb or the AppImage fr
 | Claude Code | `npm install -g @anthropic-ai/claude-code` | `claude` |
 | Codex | `npm install -g @openai/codex` | `codex login` |
 | OpenCode | `npm install -g opencode-ai` | Sign in with `opencode` for paid providers; free models need no key |
-| Antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | A Gemini API key, on the Agents page |
+| Antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | `agy login` |
 | Grok Build | [x.ai/cli](https://x.ai/cli) | `grok login` |
 | Local models | [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) or `llama-server` | none |
 | API keys | Anthropic, OpenAI, xAI, Google, OpenRouter and more | Agents page in the app |
