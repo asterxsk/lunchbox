@@ -220,6 +220,17 @@ test('plan: newest checklist wins and later ticks close steps', () => {
   assert.equal(steps[0].who, 'grok')
 })
 
+test('plan: a completed checklist retires on the next request, while unfinished work stays', () => {
+  const done = { kind: 'say', who: 'codex', text: '- [x] Read the code\n- [x] Build the page\n- [x] Run the tests', acts: [] }
+  const next = { kind: 'you', text: 'Explain another file' }
+  const events = [done, next].map(ev)
+  assert.equal(plan([events[0]]).length, 3, 'the result keeps its completed plan')
+  assert.deepEqual(plan(events), [])
+  const open = { ...done, text: done.text.replace('[x]', '[ ]') }
+  assert.equal(plan([open, next].map(ev)).length, 3, 'continuing unfinished work retains the plan')
+  assert.deepEqual(plansBefore(events).get(events[1].id)?.map((s) => s.done), [true, true, true])
+})
+
 test('plan: a full list posted again keeps who finished each step', () => {
   const list = (ticks: string) => ['Read the code', 'Build the collector', 'Tests for the collector (Codex)', 'Launch it']
     .map((s, i) => `- [${ticks[i] === 'x' ? 'x' : ' '}] ${s}`).join('\n')

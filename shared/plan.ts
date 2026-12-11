@@ -54,6 +54,8 @@ export function plansBefore(events: Event[]): Map<string, Step[]> {
 
 // One event's effect on the plan. Returns a new list and never changes the one it was given.
 function advance(steps: Step[], e: Event, crew: { id: string; short: string }[]): Step[] {
+  // Keep the completed plan with its answer, then retire it when the person moves on.
+  if (e.kind === 'you' && steps.length && steps.every((s) => s.done)) return []
   if (e.kind !== 'say' && e.kind !== 'hands') return steps
   const who = e.kind === 'say' ? e.who : e.to
   const items = checklists((e.kind === 'say' ? e.text : e.answer) ?? '')
