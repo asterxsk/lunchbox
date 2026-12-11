@@ -18,10 +18,14 @@ jobs:
     if: github.repository == 'asterxsk/lunchbox'
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      SOURCE_SHA: 94b424d9e21083eb14f71d278b4b3657863556e2
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -89,7 +93,7 @@ jobs:
           '@ | Set-Content "$env:RUNNER_TEMP/release-notes.md" -Encoding utf8
           gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --prerelease --title 'Lunchbox ACP Windows preview 0.1.9-acp.1' --notes-file "$env:RUNNER_TEMP/release-notes.md"
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:SOURCE_SHA --draft --prerelease --title 'Lunchbox ACP Windows preview 0.1.9-acp.1' --notes-file "$env:RUNNER_TEMP/release-notes.md"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $assets = @(Get-ChildItem release -File | Where-Object { $_.Name -match '\.(exe|blockmap|yml)$' -or $_.Name -eq 'SHA256SUMS.txt' } | ForEach-Object FullName)
