@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/92e057ae-6206-4a41-ae07-bffed98bee19
 
 Lunchbox is a shared agent room: a desktop app where AI agents from different vendors work in one conversation with one memory, hand tasks to each other, and check each other's results. Most tools for running several agents start each one in its own window or copy of the code. In Lunchbox they work on the same task together, and when one hits its usage limit the next carries on with the same memory.
 
-It supports Claude Code, Codex, Grok Build, Antigravity, OpenCode and other command line agents, local models through Ollama, LM Studio or llama.cpp, and API keys from 16 providers including Anthropic, OpenAI, xAI and Google. Lunchbox is free; get it at [mylunchbox.dev](https://mylunchbox.dev).
+It recommends Codex, Claude Code, Antigravity and OpenCode, and also supports Grok Build, any installed ACP agent, other command line agents, local models through Ollama, LM Studio or llama.cpp, and API keys from 16 providers including Anthropic, OpenAI, xAI and Google. Lunchbox is free; get it at [mylunchbox.dev](https://mylunchbox.dev).
 
 Each tool uses your own login and plan. Your work goes from your computer to the company behind the tool, with no Lunchbox server in between. Once a day Lunchbox sends an anonymous count: a random ID, the version and the system. Nothing about your rooms, files, prompts or keys. Turn it off in Settings.
 
@@ -112,12 +112,15 @@ You can also download the dmg, the Windows installer, the deb or the AppImage fr
 | --- | --- | --- |
 | Claude Code | `npm install -g @anthropic-ai/claude-code` | `claude` |
 | Codex | `npm install -g @openai/codex` | `codex login` |
+| OpenCode | `npm install -g opencode-ai` | Sign in with `opencode` for paid providers; free models need no key |
 | Antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | A Gemini API key, on the Agents page |
 | Grok Build | [x.ai/cli](https://x.ai/cli) | `grok login` |
 | Local models | [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) or `llama-server` | none |
 | API keys | Anthropic, OpenAI, xAI, Google, OpenRouter and more | Agents page in the app |
 
 **3. Type what you want done** and press Enter.
+
+For another ACP agent, choose **Agents → Add provider → ACP agent** and enter its installed command and ACP arguments. See [providers and ACP](docs/providers.md).
 
 ## How it works
 
@@ -154,6 +157,8 @@ Lunchbox blocks a few commands in all four modes, such as `rm -rf ~`. You can re
 - **Packs** give a room instructions for one kind of work, such as software, research, SEO or writing. [docs/packs.md](docs/packs.md) shows how to write your own.
 - **Flows** run a few steps on a schedule, each in a room of its own.
 
+Flows and Browser are under **Customize** in the sidebar. When a task runs out of agents because of usage limits, Lunchbox resumes it after a reset, using the same access mode. Stop, send a new message, or turn off **Resume after usage resets** in Settings to cancel the waiting task.
+
 ## Your data
 
 Lunchbox keeps its data on your computer.
@@ -189,3 +194,5 @@ CI runs the type check, the tests and the build on macOS, Windows and Linux for 
 Copyright © 2026 noah-thing. All rights reserved.
 
 Agent marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the MIT license, see [licenses/lobe-icons.txt](licenses/lobe-icons.txt). The llama.cpp, Aider and Crush marks come from those projects' own files, and the terminal and server icons from [Phosphor](https://phosphoricons.com) under the MIT license, see [licenses/phosphor-icons.txt](licenses/phosphor-icons.txt). Product names and logos belong to their owners.
+
+ACP permission handling, terminal lifecycle and additional quota readers include backend code adapted from [T3 Code](https://github.com/pingdotgg/t3code) under its MIT license. See [licenses/t3code.txt](licenses/t3code.txt) and [backend provenance](docs/providers.md#backend-provenance).

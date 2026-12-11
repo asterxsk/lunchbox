@@ -190,6 +190,10 @@ export function Settings({ edit, theme, setTheme, mode, setMode, custom, tune, s
             <Toggle on={settings.planLimits !== false} set={(v) => reload.settings({ planLimits: v })} label="Plan limits" />
           </div>
           <div className="setting">
+            <div className="grow"><b>Resume after usage resets</b><span>Resume an interrupted task when an agent is available again. Stop or send a new message to cancel the waiting task.</span></div>
+            <Toggle on={settings.autoResume !== false} set={(v) => reload.settings({ autoResume: v })} label="Resume after usage resets" />
+          </div>
+          <div className="setting">
             <div className="grow"><b>Install updates automatically</b><span>New versions download in the background and install when you restart. Off, Lunchbox still tells you when one is out.</span></div>
             <Toggle on={settings.autoUpdate !== false} set={(v) => reload.settings({ autoUpdate: v })} label="Install updates automatically" />
           </div>

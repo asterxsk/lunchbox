@@ -342,11 +342,11 @@ export function App() {
         <button className={`sbitem${on('new') ? ' on' : ''}`} onClick={() => go({ name: 'new' })}>{on('new') && sel}<IconPlus />New room<kbd>{mod}N</kbd></button>
         <button ref={searchButton} className={`sbitem${palette ? ' on' : ''}`} onClick={() => openPalette(true)}><IconSearch />Search<kbd>{mod}K</kbd></button>
         <div className="sbgap" />
-        <button className={`sbitem${on('flows') ? ' on' : ''}`} onClick={() => go({ name: 'flows' })}>{on('flows') && sel}<IconFlows />Flows{running.length ? <Loader size={10} /> : flows.length ? <small>{flows.filter((f) => f.on && f.every).length || ''}</small> : null}</button>
+
         <button className={`sbitem${on('pool') ? ' on' : ''}`} onClick={() => go({ name: 'pool' })}>{on('pool') && sel}<IconPool />Pool</button>
         <button className={`sbitem${on('savings') ? ' on' : ''}`} onClick={() => go({ name: 'savings' })}>{on('savings') && sel}<IconSave />Savings</button>
         <button className={`sbitem${on('library') ? ' on' : ''}`} onClick={() => go({ name: 'library' })}>{on('library') && sel}<IconLibrary />Library</button>
-        <button className={`sbitem${on('browser') ? ' on' : ''}`} onClick={() => go({ name: 'browser' })}>{on('browser') && sel}<IconBrowser />Browser{web.tabs.some((t) => t.busy) && <i className="livedot" title="An agent is using the browser" />}</button>
+
         {needs > 0 && <button className={`sbitem needsyou${on('waiting') ? ' on' : ''}`} onClick={() => go({ name: 'waiting' })}>{on('waiting') && sel}<IconInbox />Needs you<small>{needs}</small></button>}
         <div className="sblabel">Rooms<button className="sbimport" onClick={() => setImporting(true)} title="Import a chat from Claude Code, Codex, Gemini CLI or Grok" aria-label="Import a chat"><IconImport /></button></div>
         <div className="sbrooms">
@@ -369,6 +369,11 @@ export function App() {
           ))}
         </div>
         <div className="sbfoot">
+          <details className="sbcustom" open={on('flows') || on('browser') || undefined}>
+            <summary>Customize</summary>
+        <button className={`sbitem${on('flows') ? ' on' : ''}`} onClick={() => go({ name: 'flows' })}>{on('flows') && sel}<IconFlows />Flows{running.length ? <Loader size={10} /> : flows.length ? <small>{flows.filter((f) => f.on && f.every).length || ''}</small> : null}</button>
+        <button className={`sbitem${on('browser') ? ' on' : ''}`} onClick={() => go({ name: 'browser' })}>{on('browser') && sel}<IconBrowser />Browser{web.tabs.some((t) => t.busy) && <i className="livedot" title="An agent is using the browser" />}</button>
+          </details>
           <button className={`sbitem${on('workshop') ? ' on' : ''}`} onClick={() => go({ name: 'workshop' })} title="Ask an agent to add what Lunchbox is missing">{on('workshop') && sel}<IconWorkshop />Workshop{env.workshop && <i className="ws-dot" title="You are using your version" />}</button>
           <button className={`sbitem${on('agents') ? ' on' : ''}`} onClick={() => go({ name: 'agents' })}>{on('agents') && sel}<IconAgents />Agents<small>{ready_}</small></button>
           <button className={`sbitem${on('settings') ? ' on' : ''}`} onClick={() => go({ name: 'settings' })}>{on('settings') && sel}<IconSettings />Settings</button>

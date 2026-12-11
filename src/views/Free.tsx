@@ -45,7 +45,8 @@ export function FreeModels({ go, say }: { go: (v: View) => void; say: (t: string
   // a new array on every render.
   const saved = useApp((s) => s.settings.connectors)
   const connectors = saved ?? NONE
-  const added = (f: Free) => f.way === 'opencode' ? hasOpenCode(connectors) : !!f.base && connectors.some((c) => c.base === f.base)
+  const openCode = useApp((s) => s.agents.some((a) => a.id === 'opencode' && a.found))
+  const added = (f: Free) => f.way === 'opencode' ? openCode || hasOpenCode(connectors) : !!f.base && connectors.some((c) => c.base === f.base)
   return (
     <div className="page">
       <div className="pagebody wide free">

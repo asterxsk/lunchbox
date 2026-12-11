@@ -437,7 +437,7 @@ input[type=number].select{width:64px}
 .agents>.addconn:first-child{border-top:0}
 @media (hover:hover){.agents>.addconn:hover{box-shadow:none}.addconn.quick:hover{background:none}.addconn.quick .cmd:hover{background:var(--hover);color:var(--ink)}}
 .connect .quiet{font-size:12.5px;color:var(--faint);margin-top:2px}
-.connect .kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.connect .kinds{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .connect .kinds button{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:10px 12px;border-radius:9px;box-shadow:inset 0 0 0 1px var(--line);text-align:left;transition:box-shadow 140ms var(--out),background-color 140ms var(--out)}
 .connect .kinds button b{font-size:12.5px;font-weight:500}
 .connect .kinds button span{font-size:11.5px;color:var(--faint);line-height:1.4}

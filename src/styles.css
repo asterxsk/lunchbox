@@ -1135,3 +1135,6 @@ html[data-platform=win32] .ntoasts,html[data-platform=win32] .nbanner{top:60px}
 .npoints li{display:flex;gap:10px;font-size:13.5px;line-height:1.45;color:var(--ink)}
 .npoints svg{flex:none;width:14px;height:14px;margin-top:2px;color:var(--focus,var(--ink));opacity:.85}
 .nfoot{font-size:12px;color:var(--faint)}
+
+.sbcustom summary{padding:8px;font:11px var(--mono);color:var(--faint);cursor:pointer}
+.sbcustom .sbitem{width:100%}

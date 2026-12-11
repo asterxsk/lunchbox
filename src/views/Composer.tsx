@@ -251,7 +251,7 @@ export function Composer({ crew, setCrew, onSend, access, setAccess, busy = fals
               <>
                 {!listed.length && <div className="menunote">No agents found yet.</div>}
                 <div className="sep" />
-                {!hasOpenCode(connectors) && (
+                {!agents.some((a) => a.id === 'opencode' && a.found) && !hasOpenCode(connectors) && (
                   // Installed: added and seated in one click. Not installed: the Agents page shows how.
                   <button className="item" onClick={async () => {
                     const page = () => dispatchEvent(new CustomEvent('lb:go', { detail: { name: 'agents' } }))

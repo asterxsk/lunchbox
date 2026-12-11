@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'r
 import type { AgentInfo, Pull } from '../../shared/types'
 import { Loader, Mark, Meter } from '../ui/bits'
 import { clock, desk, money, reason, reload, tokens, unavailable, useApp } from '../lib/desk'
-import { addOpenCode, ConnectorSheet, hasOpenCode, OPENCODE_INSTALL, openCodeFound, removeConnector } from './Connect'
+import { ConnectorSheet, removeConnector } from './Connect'
 import type { Connector } from '../../shared/types'
 import { INSTALL } from '../lib/install'
 
@@ -11,6 +11,7 @@ const GROUPS: { via: AgentInfo['via'][]; title: string; line: string }[] = [
   { via: ['local'], title: 'Local models', line: 'Free and private. Nothing leaves the machine.' },
   { via: ['api'], title: 'With an API key', line: 'Pay per token. Keys are sealed with the system keychain.' },
 ]
+const RECOMMENDED = ['codex', 'claude', 'antigravity', 'opencode']
 
 export function Agents({ say }: { say: (t: string) => void }) {
   const agents = useApp((s) => s.agents)
@@ -33,10 +34,16 @@ export function Agents({ say }: { say: (t: string) => void }) {
         </div>
         <button className="btn small quiet" onClick={() => dispatchEvent(new CustomEvent('lb:go', { detail: { name: 'free' } }))}>Free models</button>
         <button className="btn small quiet" onClick={refresh} disabled={busy}>{busy ? <Loader size={10} /> : 'Check again'}</button>
-        <button className="btn small" onClick={() => setSheet('new')}>Add a connector</button>
+        <button className="btn small" onClick={() => setSheet('new')}>Add provider</button>
       </header>
+      <section className="agroup">
+        <h2>Recommended<span>Codex, Claude, Antigravity and OpenCode, with the tools and accounts you already use.</span></h2>
+        <div className="agents">
+          {RECOMMENDED.flatMap((id) => agents.filter((a) => a.id === id)).map((a) => <AgentRow key={a.id} a={a} i={n++} open={open === a.id} toggle={() => setOpen(open === a.id ? null : a.id)} say={say} />)}
+        </div>
+      </section>
       {GROUPS.map((g) => {
-        const list = agents.filter((a) => g.via.includes(a.via) && !mine.has(a.id))
+        const list = agents.filter((a) => g.via.includes(a.via) && !mine.has(a.id) && !RECOMMENDED.includes(a.id))
         if (!list.length) return null
         return (
           <section key={g.title} className="agroup">
@@ -57,10 +64,9 @@ export function Agents({ say }: { say: (t: string) => void }) {
                 <button className="btn small quiet" onClick={async () => { await removeConnector(a.id, connectors); say(`${a.name} removed`) }}>Remove</button>
               </div>} />
           ))}
-          {!hasOpenCode(connectors) && <OpenCodeCard say={say} />}
           <button className="addconn" onClick={() => setSheet('new')}>
-            <b>Add a connector</b>
-            <span>DeepSeek, Groq, Mistral, a server you run, or a command line agent like Aider, OpenCode or Goose.</span>
+            <b>Add provider</b>
+            <span>Any ACP agent, DeepSeek, Groq, Mistral, a server you run, or a command line agent.</span>
           </button>
         </div>
       </section>
@@ -337,38 +343,6 @@ export function LocalSetupBox({ a, say }: { a: AgentInfo; say: (t: string) => vo
           </div>
         </label>
       )}
-    </div>
-  )
-}
-
-// OpenCode in one click when it is installed, and the command to install it when it is not.
-function OpenCodeCard({ say }: { say: (t: string) => void }) {
-  const [found, setFound] = useState<boolean | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
-  useEffect(() => { openCodeFound().then(setFound) }, [])
-  const add = async () => {
-    setBusy(true)
-    try { await addOpenCode(); say('OpenCode added to your agents') } catch (e) { say(reason(e)) } finally { setBusy(false) }
-  }
-  const look = async () => {
-    setBusy(true)
-    const ok = await openCodeFound()
-    setFound(ok)
-    setBusy(false)
-    if (!ok) say('OpenCode is not installed yet')
-  }
-  const copy = () => { navigator.clipboard.writeText(OPENCODE_INSTALL); setCopied(true); setTimeout(() => setCopied(false), 1400) }
-  return (
-    <div className="addconn quick">
-      <div className="row">
-        <Mark seed="opencode" size={16} />
-        <div className="grow"><b>OpenCode</b><span>Free models with no key, as a full member of the crew.</span></div>
-        {found === false
-          ? <button className="btn small quiet" onClick={look} disabled={busy}>{busy ? <Loader size={10} /> : 'Check again'}</button>
-          : <button className="btn small" onClick={add} disabled={busy || found === null}>{busy ? <Loader size={10} /> : 'Add OpenCode'}</button>}
-      </div>
-      {found === false && <button className="cmd" onClick={copy} title="Copy">{copied ? 'copied' : `$ ${OPENCODE_INSTALL}`}</button>}
     </div>
   )
 }

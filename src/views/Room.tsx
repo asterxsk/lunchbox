@@ -114,14 +114,14 @@ export function RoomView({ id, access, setAccess, open, focus, say }: {
       // Esc refuses a pending command first; only with nothing waiting does it stop the turn. An Esc
       // that closed something, or was typed into a field, a menu or a dialog, is not meant for the turn.
       if (e.key === 'Escape' && !e.defaultPrevented && !typing && !(e.target as HTMLElement)?.closest?.('[role=dialog],[role=menu],[role=listbox]') && !document.querySelector('.scrim')
-        && data?.live.turns.length && !data.live.runs.some((r) => r.state === 'asking')) stop()
+        && (data?.live.turns.length || data?.meta.resume) && !data?.live.runs.some((r) => r.state === 'asking')) stop()
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   })
 
   const turning = data?.live.turns.length ?? 0
-  useEffect(() => { if (!turning) setStopping(false) }, [turning])
+  useEffect(() => { if (!turning) setStopping(false) }, [turning, data?.meta.resume])
   const stopped = useRef(0)
   function stop() {
     stopped.current = performance.now()
@@ -236,7 +236,7 @@ export function RoomView({ id, access, setAccess, open, focus, say }: {
         <div className="dock">
           <Composer
             crew={meta.crew} setCrew={(c) => desk.call('room:crew', id, c)} onSend={send} access={access} setAccess={setAccess}
-            busy={busy} onStop={stop} arena={arena} setArena={setArena} studio={!!meta.studio} setStudio={(on) => desk.call('room:studio', id, on)} pack={meta.pack} folder={meta.workspace} draft={returned} room={id}
+            busy={busy || !!meta.resume} onStop={stop} arena={arena} setArena={setArena} studio={!!meta.studio} setStudio={(on) => desk.call('room:studio', id, on)} pack={meta.pack} folder={meta.workspace} draft={returned} room={id}
             placeholder={meta.crew.length > 1 ? 'Message the room. Start with a name, like "Claude, ...", to ask one agent. ! runs a command.' : 'Message the room. Start with ! to run a command.'}
           />
         </div>
