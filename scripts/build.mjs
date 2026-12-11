@@ -9,6 +9,8 @@ const node = { bundle: true, platform: 'node', format: 'cjs', external: ['electr
 export async function electron() {
   await esbuild({ ...node, entryPoints: ['electron/main.ts'], outfile: 'out/main.cjs' })
   await esbuild({ ...node, entryPoints: ['electron/preload.ts'], outfile: 'out/preload.cjs' })
+  mkdirSync('out/licenses', { recursive: true })
+  copyFileSync('licenses/t3code.txt', 'out/licenses/t3code.txt')
   vendor()
 }
 

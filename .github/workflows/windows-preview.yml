@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      SOURCE_SHA: 94b424d9e21083eb14f71d278b4b3657863556e2
+      SOURCE_SHA: ec11ff7cd19793b7e08f46484faee81790b13e4b
     permissions:
       contents: write
     steps:
@@ -49,6 +49,8 @@ jobs:
           if ($installer.Length -lt 1000000) { throw 'Installer is unexpectedly small' }
           $files = Get-ChildItem release -File | Where-Object { $_.Name -match '\.(exe|blockmap|yml)$' }
           $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } | Set-Content release/SHA256SUMS.txt -Encoding ascii
+      - name: Verify the bundled backend license
+        run: node -e "const fs=require('node:fs');const actual=require('@electron/asar').extractFile('release/win-unpacked/resources/app.asar','out/licenses/t3code.txt');if(!actual.equals(fs.readFileSync('licenses/t3code.txt')))throw Error('Bundled T3 license differs from its source')"
       - name: Install and launch the Windows preview
         shell: pwsh
         run: |
