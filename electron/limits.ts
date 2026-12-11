@@ -305,7 +305,7 @@ export class Limits {
         // A refused or failed read keeps the last good numbers for half an hour, marked with their time.
         l = resolveQuota(this.now[id], l)
         // Sizing a window writes a file; a full disk must not cost every agent its reading.
-        await this.measure(id, l).catch(() => {})
+        if (!l.stale && !l.error) await this.measure(id, l).catch(() => {})
         this.now[id] = l
         if (this.gate(id, l)) gated = true
       }))

@@ -314,4 +314,3 @@ export function acpPermissionDisposition(
     changedPaths: acpChangedPathsOfToolCall(request.toolCall),
   });
 }
-
