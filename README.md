@@ -157,7 +157,7 @@ Lunchbox blocks a few commands in all four modes, such as `rm -rf ~`. You can re
 - **Packs** give a room instructions for one kind of work, such as software, research, SEO or writing. [docs/packs.md](docs/packs.md) shows how to write your own.
 - **Flows** run a few steps on a schedule, each in a room of its own.
 
-Flows and Browser are under **Customize** in the sidebar. When a task runs out of agents because of usage limits, Lunchbox resumes it after a reset, using the same access mode. Stop, send a new message, or turn off **Resume after usage resets** in Settings to cancel the waiting task.
+Library, Flows, Browser and Workshop are under **More** in the sidebar. When a task runs out of agents because of usage limits, Lunchbox resumes it after a reset, using the same access mode. Stop, send a new message, or turn off **Resume after usage resets** in Settings to cancel the waiting task.
 
 ## Your data
 

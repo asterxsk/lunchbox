@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import type { Hit, RoomSummary, Skill } from '../shared/types'
 import { Loader, Sure } from './ui/bits'
 import { Logo } from './ui/Logo'
-import { IconAgents, IconBrowser, IconChevron, IconClock, IconCustomize, IconFlows, IconImport, IconInbox, IconLibrary, IconPin, IconPlus, IconPool, IconSave, IconSearch, IconSettings, IconWorkshop } from './ui/icons'
+import { IconAgents, IconBrowser, IconChevron, IconClock, IconFlows, IconImport, IconInbox, IconLibrary, IconMore, IconPin, IconPlus, IconPool, IconSave, IconSearch, IconSettings, IconWorkshop } from './ui/icons'
 import { Onboarding } from './views/Onboarding'
 import { RoomView } from './views/Room'
 import { NewRoom } from './views/NewRoom'
@@ -349,15 +349,13 @@ export function App() {
         <button ref={searchButton} className={`sbitem${palette ? ' on' : ''}`} onClick={() => openPalette(true)}><IconSearch />Search<kbd>{mod}K</kbd></button>
         <div className="sbgap" />
 
-        <button className={`sbitem${on('pool') ? ' on' : ''}`} onClick={() => go({ name: 'pool' })}>{on('pool') && sel}<IconPool />Pool</button>
         <button className={`sbitem${on('savings') ? ' on' : ''}`} onClick={() => go({ name: 'savings' })}>{on('savings') && sel}<IconSave />Savings</button>
-        <button className={`sbitem${on('library') ? ' on' : ''}`} onClick={() => go({ name: 'library' })}>{on('library') && sel}<IconLibrary />Library</button>
         <div className={`sbcustom${customOpen ? ' open' : ''}`}
           onMouseEnter={openCustom}
           onMouseLeave={closeCustomSoon}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) closeCustom() }}>
           <button
-            className={`sbitem${on('flows') || on('browser') ? ' on' : ''}`}
+            className={`sbitem${on('library') || on('flows') || on('browser') || on('workshop') ? ' on' : ''}`}
             aria-haspopup="menu"
             aria-expanded={customOpen}
             onClick={() => (customOpen ? closeCustom() : openCustom())}
@@ -365,17 +363,20 @@ export function App() {
               if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCustom() }
               else if (e.key === 'Escape') closeCustom()
             }}>
-            {(on('flows') || on('browser')) && sel}
-            <IconCustomize />Customize
-            {running.length ? <Loader size={10} /> : web.tabs.some((t) => t.busy) ? <i className="livedot" title="An agent is using the browser" /> : null}
+            {(on('library') || on('flows') || on('browser') || on('workshop')) && sel}
+            <IconMore />More
+            {running.length ? <Loader size={10} /> : web.tabs.some((t) => t.busy) ? <i className="livedot" title="An agent is using the browser" /> : env.workshop ? <i className="ws-dot" title="You are using your version" /> : null}
             <IconChevron />
           </button>
           {customOpen && (
-            <div className="menu sbcustom-menu" role="menu" aria-label="Customize"
+            <div className="menu sbcustom-menu" role="menu" aria-label="More"
               onKeyDown={(e) => {
                 if (e.key === 'Escape' || e.key === 'ArrowLeft') { e.preventDefault(); closeCustom() }
                 else rove(e, e.currentTarget)
               }}>
+              <button className={`sbitem${on('library') ? ' on' : ''}`} role="menuitem" onClick={() => { go({ name: 'library' }); closeCustom() }}>
+                {on('library') && sel}<IconLibrary />Library
+              </button>
               <button className={`sbitem${on('flows') ? ' on' : ''}`} role="menuitem" onClick={() => { go({ name: 'flows' }); closeCustom() }}>
                 {on('flows') && sel}<IconFlows />Flows
                 {running.length ? <Loader size={10} /> : flows.length ? <small>{flows.filter((f) => f.on && f.every).length || ''}</small> : null}
@@ -383,6 +384,10 @@ export function App() {
               <button className={`sbitem${on('browser') ? ' on' : ''}`} role="menuitem" onClick={() => { go({ name: 'browser' }); closeCustom() }}>
                 {on('browser') && sel}<IconBrowser />Browser
                 {web.tabs.some((t) => t.busy) && <i className="livedot" title="An agent is using the browser" />}
+              </button>
+              <button className={`sbitem${on('workshop') ? ' on' : ''}`} role="menuitem" onClick={() => { go({ name: 'workshop' }); closeCustom() }} title="Ask an agent to add what Lunchbox is missing">
+                {on('workshop') && sel}<IconWorkshop />Workshop
+                {env.workshop && <i className="ws-dot" title="You are using your version" />}
               </button>
             </div>
           )}
@@ -410,7 +415,7 @@ export function App() {
           ))}
         </div>
         <div className="sbfoot">
-          <button className={`sbitem${on('workshop') ? ' on' : ''}`} onClick={() => go({ name: 'workshop' })} title="Ask an agent to add what Lunchbox is missing">{on('workshop') && sel}<IconWorkshop />Workshop{env.workshop && <i className="ws-dot" title="You are using your version" />}</button>
+          <button className={`sbitem${on('pool') ? ' on' : ''}`} onClick={() => go({ name: 'pool' })}>{on('pool') && sel}<IconPool />Pool</button>
           <button className={`sbitem${on('agents') ? ' on' : ''}`} onClick={() => go({ name: 'agents' })}>{on('agents') && sel}<IconAgents />Agents<small>{ready_}</small></button>
           <button className={`sbitem${on('settings') ? ' on' : ''}`} onClick={() => go({ name: 'settings' })}>{on('settings') && sel}<IconSettings />Settings</button>
           {look === 'neyra' && <div className="sbversion">lunchbox {env.version}</div>}

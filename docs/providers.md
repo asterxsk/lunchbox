@@ -29,7 +29,7 @@ OpenCode Go windows apply only to `opencode-go/` models. Antigravity's Gemini an
 
 When nobody can continue after a quota failure, the room retains its interrupted task and access mode until an agent's reset. It checks again after system sleep and app restart. Stop, a new message, archiving the room, or disabling **Resume after usage resets** cancels the pending retry. An agent that is disabled, missing or over its daily budget will not be started by a retry. Existing handoffs to an available agent continue immediately. Side-by-side slots and borrowed subagent calls do not start detached retries.
 
-A completed checklist stays with its answer and retires from the active plan when the next request arrives. Flows and Browser are in the **Customize** menu under Library in the sidebar; their keyboard shortcuts and command-palette entries remain available.
+A completed checklist stays with its answer and retires from the active plan when the next request arrives. Library, Flows, Browser and Workshop are in the **More** menu in the sidebar, with Pool in the footer above Agents; their keyboard shortcuts and command-palette entries remain available.
 
 ## Backend provenance
 

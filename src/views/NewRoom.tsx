@@ -91,7 +91,6 @@ export function NewRoom({ onCreated, go, say, access, setAccess, workspace, setW
   onCreated: (id: string) => void; go: (v: View) => void; access: Access; setAccess: (a: Access) => void; workspace: string; setWorkspace: (w: string) => void; skill?: Skill; pack?: string; text?: string; send?: boolean; suggested?: string[]
 }) {
   const agents = useApp((s) => s.agents)
-  const packs = useApp((s) => s.packs)
   const skills = useApp((s) => s.skills)
   const settings = useApp((s) => s.settings)
   const env = useApp((s) => s.env)
@@ -116,8 +115,6 @@ export function NewRoom({ onCreated, go, say, access, setAccess, workspace, setW
   const [studio, setStudio] = useState(false)
   const [starting, setStarting] = useState(false)
   const made = useRef<{ id: string } | null>(null)
-  const current = packs.find((p) => p.id === pack)
-  const ideas = current?.ideas ?? ['Review this folder and tell me what to fix first', 'Research a topic with sources', 'Build a small tool and test it']
 
   const start = async (text: string, files?: string[]) => {
     if (!crew.length || starting) return
@@ -145,11 +142,6 @@ export function NewRoom({ onCreated, go, say, access, setAccess, workspace, setW
     sent.current = true
     start(text)
   })
-  // Three packs sit beside General and the rest are behind More, which carries the name of the one
-  // picked from it. The row is the same length whatever is chosen, so it never wraps.
-  const shownPacks = packs.slice(0, 3)
-  const morePacks = packs.slice(3)
-  const picked = morePacks.find((p) => p.id === pack)
   const pick = async () => { const p = await desk.call('pick'); if (p) setWorkspace(p) }
   const recent = recents().filter((r) => r !== workspace)
   const body = useSettle()
@@ -159,20 +151,8 @@ export function NewRoom({ onCreated, go, say, access, setAccess, workspace, setW
     <div className={`newroom${starting ? ' starting' : ''}`}>
       <div className="newbody" ref={body}>
         <Band rows={9} label={label} busy={starting} patterned />
-        <h1 className="rise" style={{ '--i': 1 } as CSSProperties}>What are we working on?</h1>
-        <div className="rise" style={{ '--i': 2 } as CSSProperties}>
-          {crew.length ? (
-            <Composer crew={crew} setCrew={setChosen} onSend={start} access={access} setAccess={setAccess} draft={draft} arena={arena} setArena={setArena} studio={studio} setStudio={setStudio} pack={pack} folder={workspace}
-              placeholder="Describe the goal in your own words. The crew plans it, splits it up and checks each other’s work." />
-          ) : (
-            <div className="noagents">
-              <b>No agent is ready yet.</b>
-              <span>Install Claude Code, Codex, Grok or Antigravity, or add an API key or a local model. Lunchbox picks them up on its own.</span>
-              <button className="btn small" onClick={() => go({ name: 'agents' })}>Set up an agent</button>
-            </div>
-          )}
-        </div>
-        <div className="newmeta rise" style={{ '--i': 3 } as CSSProperties}>
+        <div className="newhead rise" style={{ '--i': 1 } as CSSProperties}>
+          <h1>What are we working on?</h1>
           <Menu label="Where the room works" className="foldermenu" button={<><IconFolder />{workspace ? <span className="mono">{short(workspace)}</span> : 'New folder for this room'}</>}>
             {(close) => (
               <>
@@ -193,24 +173,21 @@ export function NewRoom({ onCreated, go, say, access, setAccess, workspace, setW
               </>
             )}
           </Menu>
-          <span className="divider" />
-          <button className={`chip${!pack ? ' on' : ''}`} onClick={() => setPack(undefined)}>General</button>
-          {shownPacks.map((p) => <button key={p.id} className={`chip${pack === p.id ? ' on' : ''}`} onClick={() => setPack(p.id)} title={p.line}>{p.name}</button>)}
-          {morePacks.length > 0 && (
-            <Menu label="More packs" className={`packmenu${picked ? ' on' : ''}`} button={<span className="pilltext">{picked?.name ?? 'More'}</span>}>
-              {(close) => morePacks.map((p) => (
-                <button key={p.id} role="menuitemradio" aria-checked={pack === p.id} className={`item${pack === p.id ? ' on' : ''}`} onClick={() => { setPack(p.id); close() }}>
-                  <span className="grow"><b>{p.name}</b><span>{p.line}</span></span>
-                </button>
-              ))}
-            </Menu>
+        </div>
+        <div className="rise" style={{ '--i': 2 } as CSSProperties}>
+          {crew.length ? (
+            <Composer crew={crew} setCrew={setChosen} onSend={start} access={access} setAccess={setAccess} draft={draft} arena={arena} setArena={setArena} studio={studio} setStudio={setStudio} pack={pack} folder={workspace}
+              placeholder="Describe the goal in your own words. The crew plans it, splits it up and checks each other’s work." />
+          ) : (
+            <div className="noagents">
+              <b>No agent is ready yet.</b>
+              <span>Install Claude Code, Codex, Grok or Antigravity, or add an API key or a local model. Lunchbox picks them up on its own.</span>
+              <button className="btn small" onClick={() => go({ name: 'agents' })}>Set up an agent</button>
+            </div>
           )}
         </div>
-        <div className="ideas rise" style={{ '--i': 4 } as CSSProperties}>
-          {ideas.map((i) => <button key={i} onClick={() => setDraft({ text: i, n: Date.now() })}>{i}</button>)}
-        </div>
         {skills.length > 0 && (
-          <div className="skills rise" style={{ '--i': 5 } as CSSProperties}>
+          <div className="skills rise" style={{ '--i': 3 } as CSSProperties}>
             <span className="label">Your skills</span>
             {skills.slice(0, 4).map((s) => (
               <button key={s.id} onClick={() => useSkill(s)}>
