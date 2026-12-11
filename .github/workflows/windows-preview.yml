@@ -50,7 +50,7 @@ jobs:
           $files = Get-ChildItem release -File | Where-Object { ($_.Name -match '\.(exe|blockmap)$' -or $_.Name -eq 'latest.yml') }
           $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } | Set-Content release/SHA256SUMS.txt -Encoding ascii
       - name: Verify the bundled backend license
-        run: node -e "const fs=require('node:fs');const actual=require('@electron/asar').extractFile('release/win-unpacked/resources/app.asar','out/licenses/t3code.txt');if(!actual.equals(fs.readFileSync('licenses/t3code.txt')))throw Error('Bundled T3 license differs from its source')"
+        run: node -e "const fs=require('node:fs');const path=require('node:path');const actual=require('@electron/asar').extractFile(path.join('release','win-unpacked','resources','app.asar'),path.join('out','licenses','t3code.txt'));if(!actual.equals(fs.readFileSync('licenses/t3code.txt')))throw Error('Bundled T3 license differs from its source')"
       - name: Install and launch the Windows preview
         shell: pwsh
         run: |
